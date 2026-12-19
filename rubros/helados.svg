@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 142"><defs>
+ <linearGradient id="gold" x2=".85" y2="1"><stop stop-color="#fff3a5"/><stop offset=".45" stop-color="#f6bb42"/><stop offset="1" stop-color="#bf681d"/></linearGradient>
+ <linearGradient id="red" x2=".85" y2="1"><stop stop-color="#ffac83"/><stop offset=".4" stop-color="#f05043"/><stop offset="1" stop-color="#a82135"/></linearGradient>
+ <linearGradient id="green" x2=".85" y2="1"><stop stop-color="#c2ef70"/><stop offset=".48" stop-color="#56b94f"/><stop offset="1" stop-color="#167245"/></linearGradient>
+ <linearGradient id="blue" x2=".85" y2="1"><stop stop-color="#d3faff"/><stop offset=".48" stop-color="#37b1db"/><stop offset="1" stop-color="#176aab"/></linearGradient>
+ <linearGradient id="white" x2=".85" y2="1"><stop stop-color="#fff"/><stop offset=".6" stop-color="#eaf8fa"/><stop offset="1" stop-color="#9ecad9"/></linearGradient>
+ <linearGradient id="purple" x2=".85" y2="1"><stop stop-color="#e7cbff"/><stop offset=".5" stop-color="#a06be7"/><stop offset="1" stop-color="#6740b9"/></linearGradient>
+ <linearGradient id="pink" x2=".85" y2="1"><stop stop-color="#ffe4e8"/><stop offset=".48" stop-color="#f79abb"/><stop offset="1" stop-color="#d3518e"/></linearGradient>
+ <linearGradient id="wood" x2=".85" y2="1"><stop stop-color="#f5c987"/><stop offset=".5" stop-color="#cc8644"/><stop offset="1" stop-color="#864524"/></linearGradient>
+</defs><ellipse cx="82" cy="126" rx="53" ry="8" fill="#303038" opacity=".14"/><g transform="rotate(8 88 77)"><path d="M59 73 105 73 83 128Z" fill="url(#gold)" stroke="#bf7129" stroke-width="1.5"/>
+ <g stroke="#b87732" stroke-width="1.8" opacity=".7"><path d="m62 80 34 22m-29-11 24 17m-18-5 13 11m15-36-33 18m29-8-24 18m18-6-13 13"/></g>
+ <path d="M55 71c-8-10-3-25 7-32 9-7 24-7 34 1 14-4 26 8 24 21-1 10-8 17-17 19-11 7-18-3-27 1-9 5-17 0-21-10Z" fill="url(#pink)" stroke="#d26b97" stroke-width="1.5"/>
+ <path d="M62 45c6-15 27-20 39-7 7 8 7 17 3 24-8-4-13 4-22 1-7-3-12 1-18-2-5-4-6-11-2-16Z" fill="url(#white)"/>
+ <path d="M72 32c3-8 12-11 19-6 8 5 8 13 4 19-9 4-19 2-24-5Z" fill="url(#red)"/>
+ <path d="M82 27c-2-5 0-9 5-12" stroke="#43894a" stroke-width="3" stroke-linecap="round" fill="none"/></g></svg>

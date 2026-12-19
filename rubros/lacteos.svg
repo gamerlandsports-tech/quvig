@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 142"><defs>
+ <linearGradient id="gold" x2=".85" y2="1"><stop stop-color="#fff3a5"/><stop offset=".45" stop-color="#f6bb42"/><stop offset="1" stop-color="#bf681d"/></linearGradient>
+ <linearGradient id="red" x2=".85" y2="1"><stop stop-color="#ffac83"/><stop offset=".4" stop-color="#f05043"/><stop offset="1" stop-color="#a82135"/></linearGradient>
+ <linearGradient id="green" x2=".85" y2="1"><stop stop-color="#c2ef70"/><stop offset=".48" stop-color="#56b94f"/><stop offset="1" stop-color="#167245"/></linearGradient>
+ <linearGradient id="blue" x2=".85" y2="1"><stop stop-color="#d3faff"/><stop offset=".48" stop-color="#37b1db"/><stop offset="1" stop-color="#176aab"/></linearGradient>
+ <linearGradient id="white" x2=".85" y2="1"><stop stop-color="#fff"/><stop offset=".6" stop-color="#eaf8fa"/><stop offset="1" stop-color="#9ecad9"/></linearGradient>
+ <linearGradient id="purple" x2=".85" y2="1"><stop stop-color="#e7cbff"/><stop offset=".5" stop-color="#a06be7"/><stop offset="1" stop-color="#6740b9"/></linearGradient>
+ <linearGradient id="pink" x2=".85" y2="1"><stop stop-color="#ffe4e8"/><stop offset=".48" stop-color="#f79abb"/><stop offset="1" stop-color="#d3518e"/></linearGradient>
+ <linearGradient id="wood" x2=".85" y2="1"><stop stop-color="#f5c987"/><stop offset=".5" stop-color="#cc8644"/><stop offset="1" stop-color="#864524"/></linearGradient>
+</defs><ellipse cx="82" cy="126" rx="53" ry="8" fill="#303038" opacity=".14"/><g transform="rotate(-7 65 73)"><path d="M42 35 55 19 83 19 98 35 85 44Z" fill="#d9f6fc"/>
+ <path d="M55 19 57 14 81 14 83 19Z" fill="#3a9dc4"/><path d="M42 35 85 44 85 114 42 104Z" fill="url(#white)" stroke="#7ab9cd"/>
+ <path d="M85 44 98 35 98 105 85 114Z" fill="url(#blue)"/><path d="M42 70 85 79 85 98 42 89Z" fill="#39a3ca"/>
+ <path d="M52 51 71 55" stroke="#237fa2" stroke-width="4" stroke-linecap="round"/></g>
+ <path d="M82 103 122 85 139 101 99 119Z" fill="#ffe997"/><path d="M99 119 139 101 139 113 99 130Z" fill="url(#gold)"/>
+ <path d="M82 103 99 119 99 130 82 115Z" fill="#df9a36"/><g fill="#e2a642"><ellipse cx="108" cy="103" rx="5" ry="3"/><ellipse cx="121" cy="99" rx="3" ry="2"/></g></svg>

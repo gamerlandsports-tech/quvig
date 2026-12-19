@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 142"><defs>
+ <linearGradient id="gold" x2=".85" y2="1"><stop stop-color="#fff3a5"/><stop offset=".45" stop-color="#f6bb42"/><stop offset="1" stop-color="#bf681d"/></linearGradient>
+ <linearGradient id="red" x2=".85" y2="1"><stop stop-color="#ffac83"/><stop offset=".4" stop-color="#f05043"/><stop offset="1" stop-color="#a82135"/></linearGradient>
+ <linearGradient id="green" x2=".85" y2="1"><stop stop-color="#c2ef70"/><stop offset=".48" stop-color="#56b94f"/><stop offset="1" stop-color="#167245"/></linearGradient>
+ <linearGradient id="blue" x2=".85" y2="1"><stop stop-color="#d3faff"/><stop offset=".48" stop-color="#37b1db"/><stop offset="1" stop-color="#176aab"/></linearGradient>
+ <linearGradient id="white" x2=".85" y2="1"><stop stop-color="#fff"/><stop offset=".6" stop-color="#eaf8fa"/><stop offset="1" stop-color="#9ecad9"/></linearGradient>
+ <linearGradient id="purple" x2=".85" y2="1"><stop stop-color="#e7cbff"/><stop offset=".5" stop-color="#a06be7"/><stop offset="1" stop-color="#6740b9"/></linearGradient>
+ <linearGradient id="pink" x2=".85" y2="1"><stop stop-color="#ffe4e8"/><stop offset=".48" stop-color="#f79abb"/><stop offset="1" stop-color="#d3518e"/></linearGradient>
+ <linearGradient id="wood" x2=".85" y2="1"><stop stop-color="#f5c987"/><stop offset=".5" stop-color="#cc8644"/><stop offset="1" stop-color="#864524"/></linearGradient>
+</defs><ellipse cx="82" cy="126" rx="53" ry="8" fill="#303038" opacity=".14"/><g transform="rotate(9 102 72)"><path d="M91 22h20v19l9 16v52c0 10-37 10-37 0V57l8-16Z" fill="url(#blue)" stroke="#2482ac" stroke-width="1.5"/>
+ <path d="M90 19h23v8H90Z" fill="#2376a1"/><path d="M84 66c9 5 26 5 35 0v24c-8 5-27 5-35 0Z" fill="#e3f9ff"/>
+ <path d="M91 33v22" stroke="#d5faff" stroke-width="3" stroke-linecap="round"/></g>
+ <g transform="rotate(-8 58 87)"><path d="M40 62c0-5 34-5 36 0l-2 48c-1 8-31 8-33 0Z" fill="url(#red)" stroke="#aa3942"/>
+ <ellipse cx="58" cy="62" rx="18" ry="6" fill="#d9e4e4"/><ellipse cx="58" cy="62" rx="7" ry="2.5" fill="#899da0"/>
+ <path d="M41 82c12-8 23 3 34-4v13c-12 7-23-4-34 4Z" fill="#ffe5ae"/></g></svg>

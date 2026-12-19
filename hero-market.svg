@@ -1,0 +1,86 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 620 350" fill="none">
+ <defs>
+  <linearGradient id="paper" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#f9dc91"/><stop offset=".55" stop-color="#eab969"/><stop offset="1" stop-color="#cb8942"/></linearGradient>
+  <linearGradient id="side" x2="1" y2="1"><stop stop-color="#c58b49"/><stop offset="1" stop-color="#9d6031"/></linearGradient>
+  <linearGradient id="leaf" x2="1" y2="1"><stop stop-color="#b6e26b"/><stop offset=".5" stop-color="#5eaa50"/><stop offset="1" stop-color="#28754b"/></linearGradient>
+  <linearGradient id="bread" x2="1" y2="1"><stop stop-color="#ffdf8d"/><stop offset=".5" stop-color="#e6a34e"/><stop offset="1" stop-color="#a95d2d"/></linearGradient>
+  <linearGradient id="orange" x2="1" y2="1"><stop stop-color="#ffcb63"/><stop offset=".55" stop-color="#f78b32"/><stop offset="1" stop-color="#d85921"/></linearGradient>
+  <linearGradient id="milk" x2="1" y2="1"><stop stop-color="#fffdf1"/><stop offset="1" stop-color="#c4e0cc"/></linearGradient>
+  <radialGradient id="glow"><stop stop-color="#b6ec88" stop-opacity=".3"/><stop offset="1" stop-color="#b6ec88" stop-opacity="0"/></radialGradient>
+  <pattern id="dots" width="8" height="8" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r=".7" fill="#70491d" opacity=".16"/></pattern>
+  <filter id="shadow" x="-30%" y="-30%" width="160%" height="170%"><feGaussianBlur stdDeviation="9"/></filter>
+ </defs>
+ <ellipse cx="328" cy="170" rx="260" ry="170" fill="url(#glow)"/>
+ <g stroke="#b6e98e" opacity=".26" stroke-width="1.3">
+  <path d="M55 188c35-42 50-42 85 0s50 42 85 0 50-42 85 0 50 42 85 0 50-42 85 0 50 42 85 0"/>
+  <path d="M44 201c35-42 50-42 85 0s50 42 85 0 50-42 85 0 50 42 85 0 50-42 85 0 50 42 85 0"/>
+  <path d="M33 214c35-42 50-42 85 0s50 42 85 0 50-42 85 0 50 42 85 0 50-42 85 0 50 42 85 0"/>
+ </g>
+ <ellipse cx="323" cy="322" rx="177" ry="14" fill="#00291d" opacity=".48" filter="url(#shadow)"/>
+ <!-- Fresh greens -->
+ <g stroke-linejoin="round">
+  <path d="M224 188c-9-43-27-74-65-103m66 98c-7-55-17-90-39-121m41 123c7-57 14-90 36-126" stroke="#bad77b" stroke-width="5" stroke-linecap="round"/>
+  <g fill="url(#leaf)" stroke="#75b75c" stroke-width="1.3">
+   <path d="M180 126c-32 0-57-22-63-46 26-5 52 5 63 46Z"/>
+   <path d="M193 148c-34-1-55-15-70-37 25-9 55 3 70 37Z"/>
+   <path d="M197 113c-29-15-40-43-38-72 26 8 45 34 38 72Z"/>
+   <path d="M211 141c-22-26-23-56-12-83 22 16 34 49 12 83Z"/>
+   <path d="M230 118c-7-34 10-62 37-78 8 29-5 61-37 78Z"/>
+   <path d="M235 145c14-35 42-50 71-49-7 28-32 48-71 49Z"/>
+  </g>
+  <g stroke="#c6e78b" opacity=".65" stroke-width="1.5">
+   <path d="m126 86 48 35m-40-4 52 27m-23-94 31 57m7-40 11 65m52-82-31 62m64-12-54 39"/>
+  </g>
+ </g>
+ <!-- Baguette -->
+ <g transform="rotate(24 418 125)">
+  <path d="M400 186c-7-36-12-105 0-140 4-12 13-22 22-21 15 2 22 19 22 39 0 45-10 93-18 123Z" fill="url(#bread)" stroke="#b77536" stroke-width="2"/>
+  <g stroke="#fff0b9" stroke-width="5" stroke-linecap="round" opacity=".85">
+   <path d="m403 53 29 15m-31 5 31 15m-31 6 29 14m-27 6 25 13"/>
+  </g>
+  <path d="M439 52c3 34-8 98-16 128" stroke="#a45e2b" stroke-width="2" opacity=".55"/>
+ </g>
+ <!-- Milk carton -->
+ <g stroke-linejoin="round">
+  <path d="m280 86 18-26h48l17 27-17 13-65-1Z" fill="#e5f3da" stroke="#a6c5a9" stroke-width="1.5"/>
+  <path d="m281 87 65 13v91l-65-12Z" fill="url(#milk)" stroke="#9cbea5" stroke-width="1.5"/>
+  <path d="m346 100 17-13v91l-17 13Z" fill="#8cbea8"/>
+  <path d="m298 60 2-10h43l3 10Z" fill="#c8e5d2"/>
+  <path d="m281 131 65 13v24l-65-13Z" fill="#309779"/>
+  <path d="m346 144 17-13v24l-17 13Z" fill="#207d65"/>
+  <text x="288" y="120" font-family="Arial,sans-serif" font-weight="700" font-size="12" fill="#29765f" transform="rotate(11 288 120)">LECHE</text>
+ </g>
+ <!-- Bag handles -->
+ <g stroke="#d1a45d" stroke-width="9" stroke-linecap="round">
+  <path d="M233 198c-2-49 11-78 35-78 25 0 36 35 34 75"/>
+  <path d="M330 190c0-40 12-64 33-64 22 0 34 30 33 68"/>
+ </g>
+ <path d="m207 177 180 6 28-14-14 132-30 19-150-12Z" fill="url(#paper)" stroke="#b57b38" stroke-width="1.5" stroke-linejoin="round"/>
+ <path d="m387 183 28-14-14 132-30 19Z" fill="url(#side)"/>
+ <path d="m207 177 180 6-16 137-150-12Z" fill="url(#paper)"/>
+ <path d="m207 177 180 6-16 137-150-12Z" fill="url(#dots)"/>
+ <path d="m207 177 180 6 28-14-177-5Z" fill="#b77b3d"/>
+ <path d="m211 183 171 6" stroke="#ffe1a1" stroke-width="2" opacity=".85"/>
+ <path d="m222 296 148 12 31-16" stroke="#a5662f" stroke-width="2" opacity=".45"/>
+ <g transform="translate(297 243) rotate(4)">
+  <circle r="31" fill="#176a50"/>
+  <g stroke="#eff9cd" stroke-width="3.5" stroke-linecap="round">
+   <path d="M-15-2v4m7-10V8m8-21v26m8-21V8m7-10v4"/>
+  </g>
+ </g>
+ <!-- Citrus -->
+ <g>
+  <ellipse cx="440" cy="310" rx="49" ry="7" fill="#00291d" opacity=".35" filter="url(#shadow)"/>
+  <path d="M423 279c3-18 24-27 41-16 20 13 15 37-3 45-22 10-43-7-38-29Z" fill="url(#orange)" stroke="#cb6f26" stroke-width="1.5"/>
+  <path d="M449 261c-1-9 5-16 14-18-1 10-5 16-14 18Z" fill="url(#leaf)"/>
+  <path d="M451 259c7-6 15-7 23-3-8 8-15 9-23 3Z" fill="#71ad4f"/>
+  <path d="M408 299c0-12 10-21 22-20 16 2 24 16 18 29-6 14-22 19-33 10-5-5-8-12-7-19Z" fill="#f5be48" stroke="#cf8d2c" stroke-width="1.5"/>
+  <path d="M415 294c4-6 9-9 16-9" stroke="#ffe39a" stroke-width="3" stroke-linecap="round"/>
+ </g>
+ <g fill="#d7f59a">
+  <circle cx="105" cy="125" r="3"/><circle cx="510" cy="105" r="3"/><circle cx="496" cy="240" r="2"/>
+ </g>
+ <g stroke="#d7f59a" stroke-width="2" stroke-linecap="round" opacity=".8">
+  <path d="M515 122v14m-7-7h14M86 154v10m-5-5h10"/>
+ </g>
+</svg>

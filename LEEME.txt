@@ -1,0 +1,12 @@
+CarriVoz · Vista pública
+
+Abrí index.html para ver la portada. Conservá los archivos y la carpeta fotos.
+También se puede servir esta carpeta como sitio estático.
+
+Esta presentación es una demo. Los precios, perfiles y pedidos son locales.
+No hay cuentas en línea, pagos, envío real ni seguimiento entre dispositivos.
+La pantalla de Gestión no forma parte de esta presentación.
+Para una operación pública real hacen falta servicios compartidos y una
+implementación profesional de cuentas y permisos.
+La voz depende del navegador y sus permisos. Los mapas requieren Internet.
+Las imágenes de productos son ilustrativas y sus créditos figuran al pie.

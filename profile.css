@@ -1,0 +1,13 @@
+.profile-button{border:1px solid #c9d9ca;border-radius:20px;background:#eaf2e4;color:#176747;padding:8px 15px;font-weight:700}
+.delivery{border-top:1px solid #dce4da;padding:12px 0 15px;display:flex;flex-direction:column;gap:7px}
+.delivery label,.profile-form label{font-size:13px;font-weight:650;color:#294438}
+.delivery select,.profile-form input{width:100%;min-width:0;border:1px solid #c7d6c8;border-radius:9px;background:white;padding:9px 10px;color:#19352b;font:inherit}
+.delivery .chip{align-self:flex-start}.map-links{display:flex;gap:8px;flex-wrap:wrap;font-size:12px}.map-links a{color:#176747;text-decoration:underline}
+.form-dialog{width:min(540px,calc(100% - 24px));max-height:calc(100dvh - 24px);overflow:auto;border:1px solid #cbd9ca;border-radius:18px;padding:20px;color:#19352b;background:#fff;box-shadow:0 14px 50px #102c2540}
+.form-dialog::backdrop{background:#102c2580}.dialog-head{display:flex;justify-content:space-between;align-items:center;gap:10px}.dialog-head h2{font-size:23px}.dialog-head h3{margin:0;font-size:17px}
+.profile-form{display:flex;flex-direction:column;gap:11px;margin-top:14px}.profile-form label{display:flex;flex-direction:column;gap:4px}
+.field-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}.street-grid{grid-template-columns:2fr 1fr}.optional{font-size:11px;font-weight:400;color:#60746a}
+.profile-form .check-label{display:flex;flex-direction:row;align-items:center;gap:8px}.check-label input{width:auto;accent-color:#176747}
+.address-section{margin-top:18px;border-top:1px solid #dce4da;padding-top:13px}.address-item{padding:10px 0;border-bottom:1px solid #dce4da;font-size:14px}.address-item small{display:block;color:#60746a;margin:3px 0}.address-actions{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
+.location-box{border:1px solid #dce4da;border-radius:10px;padding:9px 11px}.location-box summary{font-size:14px;font-weight:650;cursor:pointer}.location-box .field-grid,.location-box label,.location-box button{margin-top:8px}
+@media(max-width:420px){.form-dialog{padding:14px}.field-grid{gap:6px}.profile-form input{padding:8px}.profile-button{padding:6px 11px;font-size:13px}}
