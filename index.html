@@ -41,10 +41,12 @@ main{max-width:1260px;margin:auto;padding:22px 4% 40px}.hero{border-radius:20px;
 <link rel="stylesheet" href="logistics.css">
 <link rel="stylesheet" href="storefront.css">
 <link rel="stylesheet" href="refinements.css">
+<link rel="stylesheet" href="department-preview.css">
+<link rel="stylesheet" href="delivery-map.css">
 </head>
 <body>
 <header class="top"><a class="brand" id="homeLink" href="#inicio"><svg class="brand-mark" viewBox="0 0 48 48" aria-hidden="true"><defs><linearGradient id="brandGradient" x2="1" y2="1"><stop stop-color="#18a579"/><stop offset="1" stop-color="#12634d"/></linearGradient></defs><rect width="48" height="48" rx="15" fill="url(#brandGradient)"/><g fill="none" stroke="white" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M8 14h5l4 17h17l4-13H15"/><path d="M22 12v7m5-11v11m5-7v7"/><circle cx="20" cy="36" r="1.6"/><circle cx="32" cy="36" r="1.6"/></g></svg><span>Carri<span class="brand-accent">Voz</span></span></a>
-<nav class="main-nav" aria-label="Navegación principal"><button id="all" class="nav-link">Catálogo</button><button id="offersBtn" class="nav-link">Ofertas</button><a class="nav-link" href="#cartPanel">Carrito</a></nav>
+<nav class="main-nav" aria-label="Navegación principal"><button id="all" class="nav-link">Catálogo</button><button id="offersBtn" class="nav-link">Ofertas</button><a class="nav-link" href="#cartPanel">Carrito</a><button id="deliveryMapBtn" class="nav-link">Entregas</button></nav>
 <div class="header-actions"><button id="profileBtn" class="profile-button">Registrarme</button></div></header>
 <main>
 <section class="hero" id="inicio"><div class="hero-copy"><div class="location-pill"><span class="location-dot"></span>Nogoyá · Entre Ríos</div><h1>Decilo, compralo, <span>tenelo...</span></h1><p>Armá tu lista del súper con tu voz o escribiendo. Elegí cada producto a tu ritmo.</p></div>
@@ -53,12 +55,12 @@ main{max-width:1260px;margin:auto;padding:22px 4% 40px}.hero{border-radius:20px;
 <form id="searchForm" class="entry"><input id="query" aria-label="Pedido escrito" placeholder="Escribí tu pedido…" autocomplete="off"><button class="primary" type="submit"><span class="full-submit">Sumar a la lista</span><span class="short-submit">Sumar</span></button></form>
 <div class="examples"><button class="chip hidden" id="listBtn">Volver a mi lista</button><a class="chip cart-link" href="#cartPanel">Ver carrito</a></div>
 <div id="status" class="status" role="status" aria-live="polite"></div>
-<section class="departments" aria-labelledby="departmentsTitle"><div class="department-head"><div><p class="section-kicker">Explorá el supermercado</p><h2 id="departmentsTitle">Comprá por rubro</h2></div></div><div id="departmentCards" class="department-cards"></div></section>
+<section class="departments" aria-labelledby="departmentsTitle"><div class="department-head"><div><p class="section-kicker">Explorá el supermercado</p><h2 id="departmentsTitle">Comprá por rubro</h2></div></div><div id="departmentCards" class="department-cards"></div><div id="departmentPreview" class="department-preview" hidden></div></section>
 <nav id="categories" class="categories hidden" aria-label="Rubros"></nav>
 <div class="layout"><section><div class="section-head"><div><h2 id="resultsTitle">Tu lista de pedido</h2><p class="sub" id="resultsSub"></p></div><span id="count" class="count"></span></div>
 <div id="alternatives" class="alternatives hidden"></div><div id="products" class="grid"></div><button id="more" class="more hidden">Mostrar más</button></section>
 <aside class="cart" id="cartPanel"><div class="carthead"><h2>Tu carrito</h2></div><div id="cartItems"></div><div class="total"><span>Total</span><b id="total">$ 0</b></div><section class="delivery"><strong>Entrega</strong><label for="deliverySelect">Domicilio de entrega</label><select id="deliverySelect"><option value="">Sin domicilio</option></select><div id="deliveryLinks"></div><button id="manageDelivery" class="chip">Gestionar domicilios</button></section><button id="summaryBtn" class="primary" disabled>Ver resumen</button><div id="summary" class="notice hidden"></div><p class="note">Precios de ejemplo en pesos argentinos. No se realizan compras reales.</p><a class="mobile-back" href="#resultsTitle">Volver a la lista</a></aside></div>
-<footer class="foot">Las fotografías son ilustrativas. Algunas fichas muestran un ícono. La voz depende del navegador y sus permisos.
+<footer class="foot">Las imágenes de rubros son ilustraciones. Las fotografías del catálogo son ilustrativas. La voz depende del navegador y sus permisos.
 <details class="credits"><summary>Créditos de fotografías</summary><ul id="credits"></ul></details>
 <details class="credits"><summary>Créditos de los rubros</summary><ul>
 <li>Almacén, lácteos y bebidas · Open Food Facts contributors · CC BY-SA · <a href="https://world.openfoodfacts.org/product/7790199000051">Harina</a>, <a href="https://world.openfoodfacts.org/product/7790742363008">leche</a>, <a href="https://world.openfoodfacts.org/product/7790895067556">bebida</a>. Imágenes recortadas.</li>
@@ -101,6 +103,17 @@ main{max-width:1260px;margin:auto;padding:22px 4% 40px}.hero{border-radius:20px;
   <button class="primary" type="submit">Guardar domicilio</button>
  </form>
 </dialog>
+<dialog id="deliveryMapDialog" class="form-dialog delivery-map-dialog">
+ <div class="dialog-head"><h2>Entregas en Nogoyá</h2><button type="button" id="closeDeliveryMap" class="text-btn">Cerrar</button></div>
+ <p class="sub">Probá un recorrido marcando la salida y los domicilios en el mapa.</p>
+ <div class="delivery-map-controls"><label for="mapTarget">Punto que vas a marcar</label><select id="mapTarget"></select><button type="button" id="addMapStop" class="chip">+ Agregar parada</button></div>
+ <div id="deliveryMap" class="delivery-map-canvas"></div>
+ <p class="note">Arrastrá para mover el mapa. Tocá un lugar para marcar el punto seleccionado.</p>
+ <div id="mapStopList" class="map-stop-list"></div>
+ <div class="delivery-map-controls"><label>Consumo (L/100 km)<input id="mapConsumption" type="number" min="1" max="50" value="9"></label><button type="button" id="calculateDelivery" class="primary">Calcular recorrido</button></div>
+ <p id="mapResult" class="notice" role="status" aria-live="polite" hidden></p>
+ <p class="note">El mapa usa OpenStreetMap. Al calcular, las coordenadas se envían al servicio público de rutas de FOSSGIS. Los tiempos son estimados.</p>
+</dialog>
 <script src="catalog.js"></script>
 <script src="catalog-store.js"></script>
 <script src="app.js"></script>
@@ -111,5 +124,6 @@ main{max-width:1260px;margin:auto;padding:22px 4% 40px}.hero{border-radius:20px;
 <script src="customer-tools.js"></script>
 <script src="order-confirm.js"></script>
 <script src="storefront.js"></script>
+<script src="delivery-map.js"></script>
 </body>
 </html>

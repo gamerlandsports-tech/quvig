@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 145"><defs>
+<linearGradient id="green"><stop stop-color="#174c32"/><stop offset=".28" stop-color="#68a94b"/><stop offset=".65" stop-color="#3b8439"/><stop offset="1" stop-color="#174a31"/></linearGradient>
+<linearGradient id="gold"><stop stop-color="#a65b17"/><stop offset=".28" stop-color="#f8d070"/><stop offset=".65" stop-color="#e9a641"/><stop offset="1" stop-color="#aa601e"/></linearGradient>
+<linearGradient id="red"><stop stop-color="#8b1827"/><stop offset=".25" stop-color="#ff7055"/><stop offset=".58" stop-color="#e63131"/><stop offset="1" stop-color="#94182b"/></linearGradient>
+<linearGradient id="blue"><stop stop-color="#14639b"/><stop offset=".3" stop-color="#75c8ef"/><stop offset=".7" stop-color="#2e98c9"/><stop offset="1" stop-color="#135784"/></linearGradient>
+<linearGradient id="white"><stop stop-color="#b8ccd2"/><stop offset=".3" stop-color="#fff"/><stop offset=".72" stop-color="#f7fbf7"/><stop offset="1" stop-color="#a6bfc8"/></linearGradient>
+<linearGradient id="purple"><stop stop-color="#563a91"/><stop offset=".28" stop-color="#b3a2f4"/><stop offset=".7" stop-color="#8567d1"/><stop offset="1" stop-color="#523583"/></linearGradient>
+<linearGradient id="brown"><stop stop-color="#4c2924"/><stop offset=".3" stop-color="#a96a48"/><stop offset=".7" stop-color="#75402c"/><stop offset="1" stop-color="#442925"/></linearGradient>
+<radialGradient id="fruit" cx=".3" cy=".25" r=".75"><stop stop-color="#ffb39a"/><stop offset=".27" stop-color="#f65339"/><stop offset=".7" stop-color="#dc2923"/><stop offset="1" stop-color="#931d22"/></radialGradient>
+<radialGradient id="apple" cx=".3" cy=".25" r=".8"><stop stop-color="#ffbd83"/><stop offset=".32" stop-color="#e84630"/><stop offset=".72" stop-color="#b92529"/><stop offset="1" stop-color="#781b24"/></radialGradient>
+<radialGradient id="pink" cx=".3" cy=".2" r=".8"><stop stop-color="#ffe3ea"/><stop offset=".4" stop-color="#f69bb7"/><stop offset="1" stop-color="#c6517b"/></radialGradient>
+</defs><ellipse cx="80" cy="134" rx="48" ry="6" fill="#263b30" opacity=".18"/><path d="M80 51q-17-14-35-2-20 15-12 47 8 34 31 34 10-1 17-5 10 5 21 3 26-8 30-40 4-30-18-41-17-8-34 4Z" fill="url(#apple)"/><path d="m80 52 3-24" stroke="#694323" stroke-width="6" stroke-linecap="round"/><path d="M84 37q13-22 34-15-10 19-34 15Z" fill="url(#green)"/></svg>

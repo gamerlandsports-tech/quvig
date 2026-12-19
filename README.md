@@ -22,3 +22,16 @@ pagos ni envío real de pedidos. Gestión no se incluye en esta carpeta.
 La voz depende del navegador y sus permisos. Los mapas requieren Internet.
 
 Las fotografías son ilustrativas. Los créditos figuran al pie de la página.
+
+## Rubros y entregas
+
+Los rubros muestran ilustraciones de productos al pasar el mouse o al tocar
+una tarjeta en el celular. Las ilustraciones se encuentran en
+`rubros/illustrations`.
+
+En **Entregas** se puede marcar una salida y hasta ocho paradas en el mapa de
+Nogoyá y sus alrededores. El cálculo considera el orden de ingreso de los
+pedidos, la distancia y el consumo indicado. Al calcular se consultan los
+servicios públicos de FOSSGIS. Si no están disponibles, se muestran estimaciones
+sin calles. Las coordenadas se envían al servicio al solicitar el cálculo.
+La demo no recibe ubicaciones de repartidores ni pedidos de otros dispositivos.
