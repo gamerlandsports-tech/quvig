@@ -3,7 +3,33 @@
  const Speech=window.SpeechRecognition||window.webkitSpeechRecognition;
  const silence=2000;
  let recognition=null,active=false,ending=false,segments=[],current='',timer=null,retry=null,finish=null,startup=null,last=0,attempt=0;
- const transcript=()=>[...segments,current].filter(Boolean).join(' ').replace(/\s+/g,' ').trim();
+ const key=s=>s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]/g,'');
+ function words(s){return s.trim().split(/\s+/).filter(Boolean);}
+ function equal(a,b){return key(a)===key(b);}
+ function tidy(s){
+  const a=words(s);
+  // Algunos motores móviles repiten el bloque provisional al confirmarlo.
+  for(let i=0;i<a.length;){
+   let repeated=0;
+   for(let n=Math.min(12,Math.floor((a.length-i)/2));n>=1;n--){
+    if(a.slice(i,i+n).every((w,j)=>equal(w,a[i+n+j]))){repeated=n;break;}
+   }
+   if(repeated){a.splice(i+repeated,repeated);if(i)i--; }else i++;
+  }
+  return a.join(' ');
+ }
+ function join(parts){
+  let a=[];
+  for(const part of parts){
+   const b=words(tidy(part));let overlap=0;
+   for(let n=Math.min(a.length,b.length,12);n>0;n--){
+    if(a.slice(-n).every((w,i)=>equal(w,b[i]))){overlap=n;break;}
+   }
+   a.push(...b.slice(overlap));
+  }
+  return tidy(a.join(' '));
+ }
+ const transcript=()=>join([...segments,current].filter(Boolean));
  function clear(){clearTimeout(timer);clearTimeout(retry);clearTimeout(finish);clearTimeout(startup);}
  function ui(on){
   mic.classList.toggle('listening',on);label.textContent=on?'Escuchando…':'Pedilo';

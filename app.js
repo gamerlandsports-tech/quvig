@@ -77,8 +77,20 @@ for(const [alias,c] of [['helado','Helados'],['helados','Helados'],['verduras','
 addAlias('gaseosa',items.filter(p=>p.category==='Bebidas'&&/gaseosa/i.test(p.name)).map(p=>p.id));
 addAlias('gaseosas',items.filter(p=>p.category==='Bebidas'&&/gaseosa/i.test(p.name)).map(p=>p.id));
 addAlias('fideos',items.filter(p=>/fideos/i.test(p.name)).map(p=>p.id));
+// Formas habituales del pedido hablado y variantes de transcripción.
+for(const [variant,base] of Object.entries({
+ 'cocacola':'coca cola','coca colaa':'coca cola','hierba':'yerba','hierba mate':'yerba mate',
+ 'yerva':'yerba','yerva mate':'yerba mate','playadito':'playadito',
+ 'papel igienico':'papel higienico','papel higenico':'papel higienico',
+ 'gaseosa coca':'coca','detergente de platos':'detergente para platos',
+ 'jabon de ropa':'jabon para ropa','jabon para lavar la ropa':'jabon para ropa',
+ 'spagueti':'spaguetis','espatetis':'spaguetis','fideo':'fideos',
+ 'lechees':'leches','uevos':'huevos','uebo':'huevo'
+})){
+ const ids=aliasMap.get(norm(base));if(ids)addAlias(variant,[...ids]);
+}
 const aliases=[...aliasMap.keys()].sort((a,b)=>b.length-a.length);
-const sound=s=>norm(s).replace(/h/g,'').replace(/v/g,'b').replace(/z/g,'s').replace(/c(?=[ei])/g,'s').replace(/qu/g,'k').replace(/c(?=[aou])/g,'k').replace(/ll/g,'y');
+const sound=s=>norm(s).replace(/\bhie/g,'ye').replace(/h/g,'').replace(/v/g,'b').replace(/z/g,'s').replace(/c(?=[ei])/g,'s').replace(/qu/g,'k').replace(/c(?=[aou])/g,'k').replace(/ll/g,'y').replace(/\b([a-z]{3,})s\b/g,'$1');
 function distance(a,b){
  let row=Array.from({length:b.length+1},(_,i)=>i);
  for(let i=1;i<=a.length;i++){const next=[i];for(let j=1;j<=b.length;j++)next[j]=Math.min(next[j-1]+1,row[j]+1,row[j-1]+(a[i-1]===b[j-1]?0:1));row=next;}return row[b.length];
