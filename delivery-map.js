@@ -45,6 +45,12 @@
   });
  };
  $('closeDeliveryMap').onclick=()=>dialog.close();
+ $('setManualPoint').onclick=()=>{
+  const p={lat:$('manualLat').value,lng:$('manualLng').value};
+  if(!R.valid(p)){result.hidden=false;result.textContent='Ingresá una latitud y longitud válidas.';return;}
+  const point={lat:Number(p.lat),lng:Number(p.lng)};
+  pick(point);map?.focus([point]);$('manualLat').value='';$('manualLng').value='';
+ };
  $('addMapStop').onclick=()=>{
   if(stops.length>=8)return;
   const id=nextId++;stops.push({id,point:null,time:''});resetRoute();render();target.value=String(id);
@@ -55,10 +61,15 @@
   if(d.getTime()>now)d.setDate(d.getDate()-1);
   return d.toISOString();
  }
- async function request(url){
-  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),12000);
-  try{const res=await fetch(url,{signal:controller.signal});if(!res.ok)throw Error('Ruta no disponible');const data=await res.json();if(data.code!=='Ok')throw Error('Ruta no disponible');return data;}
-  finally{clearTimeout(timer);}
+ async function request(path){
+  for(const base of ['https://routing.openstreetmap.de/routed-car/','https://router.project-osrm.org/']){
+   const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),8000);
+   try{
+    const res=await fetch(base+path,{signal:controller.signal});if(!res.ok)continue;
+    const data=await res.json();if(data.code==='Ok')return data;
+   }catch{}finally{clearTimeout(timer);}
+  }
+  throw Error('Ruta no disponible');
  }
  $('calculateDelivery').onclick=async()=>{
   const consumption=Number($('mapConsumption').value);
@@ -68,21 +79,28 @@
   const version=revision,now=Date.now(),points=[origin,...stops.map(s=>s.point)];
   const orders=stops.map(s=>({id:s.id,point:s.point,date:arrival(s,now)}));
   const coords=ps=>ps.map(p=>p.lng+','+p.lat).join(';');
-  const base='https://routing.openstreetmap.de/routed-car/';
   const button=$('calculateDelivery');button.disabled=true;result.textContent='Calculando recorrido…';
   let matrix=R.approximate(points),mode='Estimación sin calles';
   try{
-   const data=await request(base+'table/v1/driving/'+coords(points)+'?annotations=duration,distance');
-   if(!data.durations||!data.distances||data.durations.some(r=>r.some(v=>v===null))||data.distances.some(r=>r.some(v=>v===null)))throw Error();
-   matrix={durations:data.durations,distances:data.distances.map(r=>r.map(v=>v/1000))};mode='Recorrido por calles';
+   const data=await request('table/v1/driving/'+coords(points)+'?annotations=duration');
+   if(!data.durations||data.durations.some(r=>r.some(v=>v===null)))throw Error();
+   matrix={durations:data.durations,distances:matrix.distances};mode='Tiempos por calles, distancia estimada';
   }catch{}
   const plan=R.plan(origin,orders,matrix,now);
   let geometry=[];
-  if(mode==='Recorrido por calles'){
+  if(mode!=='Estimación sin calles'){
    try{
-    const route=await request(base+'route/v1/driving/'+coords([origin,...plan.stops.map(s=>s.point)])+'?overview=simplified&geometries=geojson');
-    geometry=route.routes[0].geometry.coordinates.map(([lng,lat])=>({lat,lng}));
-   }catch{mode='Distancias estimadas por calles, sin trazado disponible';}
+    const route=await request('route/v1/driving/'+coords([origin,...plan.stops.map(s=>s.point)])+'?overview=simplified&geometries=geojson');
+    const chosen=route.routes[0];
+    geometry=chosen.geometry.coordinates.map(([lng,lat])=>({lat,lng}));
+    let elapsed=0,km=0;
+    chosen.legs.forEach((leg,i)=>{
+     elapsed+=leg.duration;km+=leg.distance/1000;
+     Object.assign(plan.stops[i],{eta:now+elapsed*1000,km,legKm:leg.distance/1000,legSeconds:leg.duration});
+     elapsed+=300;
+    });
+    plan.km=km;plan.seconds=elapsed;mode='Recorrido por calles';
+   }catch{}
   }
   button.disabled=false;
   if(version!==revision)return;

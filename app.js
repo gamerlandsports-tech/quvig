@@ -269,6 +269,7 @@ function rowHTML(p,detail,actions,extra=''){
  return `<div class="product-row ${extra}">${photoHTML(p)}<div class="row-info"><strong>${esc(p.name)}</strong><small>${esc(p.brand)} · ${esc(p.size)}</small><span class="row-price">${p.offerPrice?'<del>'+money(p.regularPrice||p.price)+'</del> ':''}${money(p.price)}${p.weighted?' / kg':''} ${p.offerPrice?'<span class="sale-tag">Oferta</span>':''}</span></div><div class="row-actions">${detail}${actions}</div></div>`;
 }
 function render(){
+ if($('showcase'))$('showcase').hidden=mode!=='home';
  $('categories').classList.toggle('hidden',mode!=='catalog');
  $('listBtn')?.classList.toggle('hidden',mode==='order'||!order.length);
  $('resultsTitle').textContent=mode==='home'?'Productos destacados':mode==='order'?'Tu lista de pedido':mode==='offers'?'Ofertas':category==='Todos'?'Catálogo completo':category;

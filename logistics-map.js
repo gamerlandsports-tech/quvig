@@ -11,8 +11,22 @@
  function create(host,initial,onPick){
   let center=initial||{lat:-32.39564,lng:-59.78808},zoom=13,markers=[],line=[],drag=null,frame=0;
   host.classList.add('street-map');
-  host.innerHTML='<div class="map-tiles"></div><svg class="map-overlay" aria-hidden="true"></svg><div class="map-markers"></div><div class="map-zoom"><button type="button" aria-label="Acercar">+</button><button type="button" aria-label="Alejar">−</button></div><div class="map-credit">© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> · <a href="https://www.openstreetmap.org/fixthemap" target="_blank" rel="noopener">Corregir mapa</a></div>';
+  host.innerHTML='<div class="map-tiles"></div><svg class="map-overlay" aria-hidden="true"></svg><div class="map-markers"></div><div class="map-zoom"><button type="button" aria-label="Acercar">+</button><button type="button" aria-label="Alejar">−</button></div><div class="map-credit">© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a></div><div class="map-warning" hidden><span>El mapa no pudo cargar.</span><button type="button">Ver mapa alternativo</button></div><div class="map-embed" hidden><button type="button">Volver al mapa de puntos</button><iframe title="Mapa alternativo de OpenStreetMap" loading="lazy"></iframe></div>';
   const tiles=host.querySelector('.map-tiles'),svg=host.querySelector('svg'),pins=host.querySelector('.map-markers');
+  const warning=host.querySelector('.map-warning'),embed=host.querySelector('.map-embed');
+  let tileWait=null;
+  function checkTiles(force=false){
+   const images=[...tiles.querySelectorAll('img')];
+   warning.hidden=!images.length||images.some(i=>i.complete&&i.naturalWidth>0)||(!force&&images.some(i=>!i.complete));
+  }
+  warning.querySelector('button').onclick=()=>{
+   const c=project(center,zoom),w=host.clientWidth||500,h=host.clientHeight||300;
+   const sw=unproject(c.x-w/2,c.y+h/2,zoom),ne=unproject(c.x+w/2,c.y-h/2,zoom);
+   const bbox=[sw.lng,sw.lat,ne.lng,ne.lat].join(',');
+   embed.querySelector('iframe').src='https://www.openstreetmap.org/export/embed.html?bbox='+encodeURIComponent(bbox)+'&layer=mapnik&marker='+center.lat+'%2C'+center.lng;
+   embed.hidden=false;
+  };
+  embed.querySelector('button').onclick=()=>{embed.hidden=true;embed.querySelector('iframe').removeAttribute('src');};
   const tileCache=new Map();
   function draw(){
    const w=host.clientWidth,h=host.clientHeight;if(!w||!h)return;
@@ -21,10 +35,16 @@
     if(x<0||x>=n||y<0||y>=n)continue;
     const key=zoom+'/'+x+'/'+y;needed.add(key);
     let img=tileCache.get(key);
-    if(!img){img=document.createElement('img');img.alt='';img.draggable=false;img.src='https://tile.openstreetmap.org/'+key+'.png';tileCache.set(key,img);tiles.append(img);}
+    if(!img){
+     img=document.createElement('img');img.alt='';img.draggable=false;img.referrerPolicy='strict-origin-when-cross-origin';
+     img.onload=()=>checkTiles();img.onerror=()=>{img.dataset.failed='1';checkTiles();};
+     img.src='https://tile.openstreetmap.org/'+key+'.png';tileCache.set(key,img);tiles.append(img);
+    }
     img.style.left=Math.round(x*tile-left)+'px';img.style.top=Math.round(y*tile-top)+'px';
    }
    for(const [k,img] of tileCache)if(!needed.has(k)){img.remove();tileCache.delete(k);}
+   checkTiles();
+   clearTimeout(tileWait);tileWait=setTimeout(()=>checkTiles(true),8000);
    const screen=p=>{const v=project(p,zoom);return [v.x-left,v.y-top];};
    svg.setAttribute('viewBox','0 0 '+w+' '+h);
    svg.replaceChildren();
@@ -43,7 +63,7 @@
   const buttons=host.querySelectorAll('.map-zoom button');
   buttons[0].onclick=()=>setZoom(zoom+1);buttons[1].onclick=()=>setZoom(zoom-1);
   host.addEventListener('pointerdown',e=>{
-   if(e.target.closest('button,a'))return;
+   if(e.target.closest('button,a,.map-warning,.map-embed'))return;
    drag={x:e.clientX,y:e.clientY,c:project(center,zoom),id:e.pointerId,moved:false};
    host.setPointerCapture(e.pointerId);
   });
@@ -62,7 +82,8 @@
    drag=null;draw();
   });
   host.addEventListener('pointercancel',()=>{drag=null;});
-  const observer=new ResizeObserver(queue);observer.observe(host);
+  const observer=typeof ResizeObserver==='function'?new ResizeObserver(queue):null;
+  if(observer)observer.observe(host);else window.addEventListener('resize',queue);
   draw();
   return {
    update(ms,ls=[]){markers=ms;line=ls;draw();},
@@ -76,7 +97,7 @@
     }
     draw();
    },
-   destroy(){observer.disconnect();if(frame)cancelAnimationFrame(frame);host.replaceChildren();host.classList.remove('street-map');}
+   destroy(){observer?.disconnect();window.removeEventListener('resize',queue);clearTimeout(tileWait);if(frame)cancelAnimationFrame(frame);host.replaceChildren();host.classList.remove('street-map');}
   };
   }
  window.CarriVozMap={create};
