@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="es-AR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#064a37">
+<link rel="icon" type="image/svg+xml" href="favicon.svg">
+<title>CarriVoz · Tu supermercado en Nogoyá</title>
+<meta name="description" content="CarriVoz, tu lista de supermercado por voz o por escrito. Explorá el catálogo y las ofertas de la demo.">
+<link rel="stylesheet" href="profile.css">
+<style>
+:root{--ink:#19352b;--muted:#60746a;--green:#176747;--deep:#103f30;--lime:#d4ef88;--paper:#f4f6ef;--line:#dce4da}
+*{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);font-family:Inter,Segoe UI,Arial,sans-serif}button,input{font:inherit}button{cursor:pointer}button:disabled{opacity:.5;cursor:default}button:focus-visible,input:focus-visible,a:focus-visible{outline:3px solid #82a958;outline-offset:2px}
+.top{height:62px;background:white;border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;padding:0 max(4%,calc((100vw - 1260px)/2))}.brand{font-size:22px;font-weight:780;letter-spacing:-.8px;display:flex;align-items:center;gap:9px}.mark{background:var(--green);color:white;border-radius:11px;width:35px;height:35px;display:grid;place-items:center;font-size:21px}.badge{background:#e8f2df;border-radius:20px;padding:6px 11px;color:var(--green);font-size:12px;font-weight:700}
+main{max-width:1260px;margin:auto;padding:22px 4% 40px}.hero{border-radius:20px;background:var(--deep);color:white;display:flex;align-items:center;justify-content:space-between;gap:20px;padding:22px 26px}.eyebrow{font-size:11px;letter-spacing:1.6px;font-weight:750;text-transform:uppercase;color:var(--lime)}h1{font-size:clamp(28px,3.5vw,44px);letter-spacing:-1.8px;line-height:1.1;margin:5px 0}p{margin:0;line-height:1.45}.hero p{font-size:14px;color:#d1e3d5}.voicebox{display:flex;align-items:center;gap:12px;border:1px solid #ffffff33;background:#ffffff0d;padding:10px 15px;border-radius:15px;max-width:310px;flex-shrink:0}.mic{border:0;border-radius:50%;width:48px;height:48px;background:var(--lime);color:var(--deep);display:grid;place-items:center;flex-shrink:0}.mic svg{width:23px;height:23px}.mic.listening{animation:pulse 1s infinite}@keyframes pulse{50%{box-shadow:0 0 0 8px #d4ef8840}}.voicebox strong,.voicebox small{display:block}.voicebox small{font-size:12px;color:#d1e3d5;margin-top:3px}
+.entry{display:flex;gap:8px;margin-top:16px}.entry input{flex:1;min-width:0;background:white;border:1px solid #c6d4c7;border-radius:11px;padding:12px 14px;color:var(--ink)}.primary{background:var(--green);color:white;border:0;border-radius:11px;padding:11px 18px;font-weight:700}.examples,.categories{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:11px;font-size:13px;color:var(--muted)}.chip,.category{border:1px solid var(--line);background:white;color:var(--green);border-radius:20px;padding:7px 12px;text-decoration:none;font-weight:600;font-size:13px}.category.active{background:var(--green);color:white}.status{color:var(--green);font-size:14px;min-height:19px;margin-top:10px}
+.layout{display:grid;grid-template-columns:minmax(0,1fr) 285px;gap:20px;align-items:start;margin-top:14px}.section-head,.carthead{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px}h2{margin:0;font-size:24px;letter-spacing:-.8px}.sub,.count{font-size:13px;color:var(--muted)}.sub{margin-top:3px}.count{white-space:nowrap}
+.grid{background:white;border:1px solid var(--line);border-radius:15px;overflow:hidden}.product-row{display:flex;align-items:center;gap:11px;padding:9px 12px;min-height:65px;border-bottom:1px solid var(--line)}.product-row:last-child{border-bottom:0}.thumb{width:44px;height:44px;flex:0 0 44px;display:grid;place-items:center;background:#edf2e8;border-radius:9px;position:relative;overflow:hidden;font-size:23px}.thumb img{position:absolute;inset:3px;width:calc(100% - 6px);height:calc(100% - 6px);object-fit:contain;mix-blend-mode:multiply}.thumb:has(img)>span{visibility:hidden}.row-info{min-width:0;flex:1;display:flex;flex-direction:column;gap:2px}.row-info strong{font-size:16px;line-height:1.2}.row-info small{font-size:12px;color:var(--muted)}.row-price{font-size:12px;color:var(--green);font-weight:700}.row-actions,.qty-control{display:flex;align-items:center;gap:6px;flex-wrap:wrap}.qty-control{gap:4px}.qty-control button,.text-btn,.choose-btn{border:1px solid var(--line);background:white;color:var(--green);border-radius:8px;padding:5px 8px;font-weight:650}.qty-pill{font-size:13px;white-space:nowrap;font-weight:700}.add-btn{width:34px;height:34px;border:0;border-radius:9px;background:var(--green);color:white;font-size:22px;font-weight:700;line-height:1}.text-btn,.choose-btn{font-size:12px}.empty-list,.empty{padding:20px;color:var(--muted);font-size:14px}.alternatives{background:white;border:1px solid var(--line);border-radius:15px;padding:12px;margin-bottom:12px;max-height:380px;overflow:auto}.more{display:block;margin:13px auto;border:1px solid var(--green);background:white;color:var(--green);border-radius:10px;padding:9px 16px;font-weight:700}
+.cart{background:white;border:1px solid var(--line);border-radius:17px;padding:16px;position:sticky;top:12px;max-height:calc(100vh - 24px);overflow:auto}.cartline{display:flex;justify-content:space-between;align-items:center;gap:5px;border-bottom:1px solid var(--line);padding:10px 0}.cartline strong,.cartline small{display:block}.cartline strong,.cartline b{font-size:13px}.cartline small,.note{font-size:12px;color:var(--muted)}.remove{border:0;background:transparent;color:var(--green);text-decoration:underline;font-size:12px}.total{display:flex;justify-content:space-between;align-items:center;padding:14px 0;font-weight:700}.total b{font-size:23px}.cart .primary{width:100%}.note{margin-top:10px}.notice{background:#e8f0e0;border-radius:10px;padding:10px;margin-top:10px;font-size:13px}.foot{font-size:12px;color:var(--muted);margin-top:22px;border-top:1px solid var(--line);padding-top:12px}.credits ul{columns:2;line-height:1.6}a{color:var(--green)}.hidden{display:none!important}
+@media(max-width:850px){.layout{grid-template-columns:minmax(0,1fr) 230px;gap:12px}.row-actions{justify-content:flex-end}.product-row{gap:8px}}@media(max-width:680px){main{padding:12px 3% 25px}.hero{display:block;padding:16px}.voicebox{margin-top:12px;max-width:none}.layout{grid-template-columns:1fr}.cart{position:static;max-height:none}.product-row{flex-wrap:wrap}.row-actions{margin-left:auto}.credits ul{columns:1}}
+.mobile-cart,.mobile-back,.short-example,.short-submit{display:none}
+.voice-label{border:0;background:transparent;color:inherit;font:inherit;font-weight:750;padding:0;text-align:left}
+@media(max-width:680px){
+ .top{height:50px;padding:0 4%}.brand{font-size:19px}.mark{width:30px;height:30px;font-size:17px}.badge{font-size:10px}
+ main{padding:10px 3.5% 82px}.hero{padding:15px;border-radius:15px}.hero h1{font-size:27px;letter-spacing:-1.2px}.hero p{font-size:12px}.eyebrow{font-size:10px}
+ .voicebox{margin-top:9px;padding:7px 9px;gap:9px}.mic{width:40px;height:40px}.voicebox strong{font-size:14px}.voicebox small{font-size:11px}
+ .entry{margin-top:10px}.entry input{padding:10px;font-size:14px}.entry .primary{padding:9px 12px;font-size:14px}.full-example,.full-submit{display:none}.short-example,.short-submit{display:inline}
+ .examples{margin-top:8px;gap:5px}.chip,.category{padding:6px 9px;font-size:12px}.status{font-size:12px;margin-top:7px;min-height:0}
+ .layout{margin-top:10px}.section-head{margin-bottom:8px}h2{font-size:21px}.sub,.count{font-size:12px}
+ .product-row{display:grid;grid-template-columns:44px minmax(0,1fr) 40px;gap:5px 9px;position:relative;padding:10px;align-items:start}
+ .thumb{width:44px;height:44px;grid-column:1;grid-row:1/3}
+ .row-info{grid-column:2;grid-row:1;gap:2px}.row-info strong{font-size:15px}.row-info small,.row-price{font-size:12px}
+ .row-actions{grid-column:2/4;grid-row:2;margin:0;justify-content:flex-start;gap:5px}
+ .row-actions .add-btn{position:absolute;right:10px;top:10px;width:40px;height:40px}
+ .qty-control button,.text-btn{min-height:30px}.row-actions:has(>.add-btn:only-child){grid-row:1;grid-column:3}
+ .mobile-cart{display:flex;position:fixed;z-index:5;bottom:0;left:0;right:0;align-items:center;justify-content:space-between;background:var(--deep);color:white;text-decoration:none;padding:12px 18px calc(12px + env(safe-area-inset-bottom));font-weight:700;box-shadow:0 -3px 12px #19352b22}
+ .mobile-back{display:inline-block;font-size:13px;margin-top:10px}.examples .cart-link{display:none}
+}
+</style>
+<link rel="stylesheet" href="experience.css">
+<link rel="stylesheet" href="logistics.css">
+<link rel="stylesheet" href="storefront.css">
+<link rel="stylesheet" href="refinements.css">
+<link rel="stylesheet" href="department-preview.css">
+<link rel="stylesheet" href="delivery-map.css">
+<link rel="stylesheet" href="showcase.css">
+</head>
+<body>
+<header class="top"><a class="brand" id="homeLink" href="#inicio"><svg class="brand-mark" viewBox="0 0 48 48" aria-hidden="true"><defs><linearGradient id="brandGradient" x2="1" y2="1"><stop stop-color="#18a579"/><stop offset="1" stop-color="#12634d"/></linearGradient></defs><rect width="48" height="48" rx="15" fill="url(#brandGradient)"/><g fill="none" stroke="white" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M8 14h5l4 17h17l4-13H15"/><path d="M22 12v7m5-11v11m5-7v7"/><circle cx="20" cy="36" r="1.6"/><circle cx="32" cy="36" r="1.6"/></g></svg><span>Carri<span class="brand-accent">Voz</span></span></a>
+<nav class="main-nav" aria-label="Navegación principal"><button id="all" class="nav-link">Catálogo</button><button id="offersBtn" class="nav-link">Ofertas</button><a class="nav-link" href="#cartPanel">Carrito</a><button id="deliveryMapBtn" class="nav-link">Entregas</button></nav>
+<div class="header-actions"><button id="profileBtn" class="profile-button">Registrarme</button></div></header>
+<main>
+<section class="hero" id="inicio"><div class="hero-copy"><div class="location-pill"><span class="location-dot"></span>Nogoyá · Entre Ríos</div><h1>Decilo, compralo, <span>tenelo...</span></h1><p>Armá tu lista del súper con tu voz o escribiendo. Elegí cada producto a tu ritmo.</p></div>
+<div class="voicebox"><button id="mic" class="mic" aria-label="Pedilo, activar pedido por voz"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3m-4 0h8"/></svg></button><button type="button" id="micLabel" class="voice-label">Pedilo</button></div>
+<div class="hero-art" aria-hidden="true"><img src="hero-market.svg" alt=""></div></section>
+<form id="searchForm" class="entry"><input id="query" aria-label="Pedido escrito" placeholder="Escribí tu pedido…" autocomplete="off"><button class="primary" type="submit"><span class="full-submit">Sumar a la lista</span><span class="short-submit">Sumar</span></button></form>
+<div class="examples"><button class="chip hidden" id="listBtn">Volver a mi lista</button><a class="chip cart-link" href="#cartPanel">Ver carrito</a></div>
+<div id="status" class="status" role="status" aria-live="polite"></div>
+<section class="departments" aria-labelledby="departmentsTitle"><div class="department-head"><div><p class="section-kicker">Explorá el supermercado</p><h2 id="departmentsTitle">Comprá por rubro</h2></div></div><div id="departmentCards" class="department-cards"></div></section>
+<section id="showcase" aria-label="Productos destacados"></section>
+<nav id="categories" class="categories hidden" aria-label="Rubros"></nav>
+<div class="layout"><section><div class="section-head"><div><h2 id="resultsTitle">Tu lista de pedido</h2><p class="sub" id="resultsSub"></p></div><span id="count" class="count"></span></div>
+<div id="alternatives" class="alternatives hidden"></div><div id="products" class="grid"></div><button id="more" class="more hidden">Mostrar más</button></section>
+<aside class="cart" id="cartPanel"><div class="carthead"><h2>Tu carrito</h2></div><div id="cartItems"></div><div class="total"><span>Total</span><b id="total">$ 0</b></div><section class="delivery"><strong>Entrega</strong><label for="deliverySelect">Domicilio de entrega</label><select id="deliverySelect"><option value="">Sin domicilio</option></select><div id="deliveryLinks"></div><button id="manageDelivery" class="chip">Gestionar domicilios</button></section><button id="summaryBtn" class="primary" disabled>Ver resumen</button><div id="summary" class="notice hidden"></div><p class="note">Precios de ejemplo en pesos argentinos. No se realizan compras reales.</p><a class="mobile-back" href="#resultsTitle">Volver a la lista</a></aside></div>
+<footer class="foot">Las imágenes de rubros son ilustraciones. Las fotografías del catálogo son ilustrativas. La voz depende del navegador y sus permisos.
+<details class="credits"><summary>Créditos de fotografías</summary><ul id="credits"></ul></details>
+<details class="credits"><summary>Créditos de los rubros</summary><ul>
+<li>Almacén, lácteos y bebidas · Open Food Facts contributors · CC BY-SA · <a href="https://world.openfoodfacts.org/product/7790199000051">Harina</a>, <a href="https://world.openfoodfacts.org/product/7790742363008">leche</a>, <a href="https://world.openfoodfacts.org/product/7790895067556">bebida</a>. Imágenes recortadas.</li>
+<li>Verdulería · <a href="https://commons.wikimedia.org/wiki/File:Tomato_je.jpg">Softeis</a> · <a href="https://creativecommons.org/licenses/by-sa/3.0/">CC BY-SA 3.0</a> · recorte.</li>
+<li>Carnicería · <a href="https://commons.wikimedia.org/wiki/File:Standing-rib-roast.jpg">Michael C. Berch</a> · <a href="https://creativecommons.org/licenses/by-sa/2.5/">CC BY-SA 2.5</a> · recorte.</li>
+<li>Limpieza · <a href="https://commons.wikimedia.org/wiki/File:Black_garbage_bag.jpg">Wiki Farazi</a> · <a href="https://creativecommons.org/publicdomain/zero/1.0/">CC0</a> · recorte.</li>
+<li>Helados · <a href="https://commons.wikimedia.org/wiki/File:Strawberry_ice_cream_cone_(5076899310).jpg">TheCulinaryGeek</a> · <a href="https://creativecommons.org/licenses/by/2.0/">CC BY 2.0</a> · recorte.</li>
+</ul></details></footer>
+</main>
+<a class="mobile-cart" href="#cartPanel"><span>Ver carrito</span><b id="mobileTotal">$ 0</b></a>
+<dialog id="profileDialog" class="form-dialog">
+ <div class="dialog-head"><h2 id="profileTitle">Registro de usuario</h2><button type="button" data-close="profileDialog" class="text-btn">Cerrar</button></div>
+ <p class="sub">Registrá tus datos para preparar las entregas.</p>
+ <form id="profileForm" class="profile-form">
+  <div class="field-grid"><label>Nombre<input id="profileName" autocomplete="given-name" required maxlength="70"></label><label>Apellido<input id="profileLast" autocomplete="family-name" required maxlength="70"></label></div>
+  <label>Correo electrónico<input id="profileEmail" type="email" autocomplete="email" required maxlength="120"></label>
+  <label>Teléfono<input id="profilePhone" type="tel" autocomplete="tel" required maxlength="35" placeholder="+54 11 …"></label>
+  <button class="primary" id="profileSave" type="submit">Crear usuario</button>
+ </form>
+ <section class="address-section"><div class="dialog-head"><h3>Mis domicilios</h3><button id="newAddress" class="chip" type="button">+ Agregar</button></div><div id="addressList"></div></section>
+ <p class="note">Este perfil de demostración se guarda en este navegador. No crea una cuenta en línea.</p>
+</dialog>
+<dialog id="addressDialog" class="form-dialog">
+ <div class="dialog-head"><h2>Domicilio de entrega</h2><button type="button" data-close="addressDialog" class="text-btn">Cerrar</button></div>
+ <form id="addressForm" class="profile-form">
+  <label>Nombre del domicilio<input id="addrLabel" required maxlength="50" placeholder="Casa, trabajo, domicilio 2"></label>
+  <div class="field-grid street-grid"><label>Calle<input id="addrStreet" required maxlength="100" autocomplete="address-line1"></label><label>Número<input id="addrNumber" required maxlength="20"></label></div>
+  <label>Piso, departamento o unidad <span class="optional">Opcional</span><input id="addrUnit" maxlength="70" autocomplete="address-line2"></label>
+  <div class="field-grid"><label>Localidad<input id="addrCity" required maxlength="80" autocomplete="address-level2"></label><label>Código postal<input id="addrZip" required maxlength="16" autocomplete="postal-code"></label></div>
+  <div class="field-grid"><label>Provincia<input id="addrProvince" required maxlength="80" autocomplete="address-level1"></label><label>País<input id="addrCountry" required maxlength="80" autocomplete="country-name" value="Argentina"></label></div>
+  <label>Indicaciones para entregar <span class="optional">Opcional</span><input id="addrNotes" maxlength="180" placeholder="Portón, timbre, referencia…"></label>
+  <details class="location-box"><summary>Ubicación en el mapa</summary>
+   <p class="note">Podés guardar un punto exacto o un enlace compartido. Revisá el mapa antes de confirmar. Para calcular la ruta se usan las coordenadas o el domicilio escrito.</p>
+   <div class="field-grid"><label>Latitud<input id="addrLat" type="number" min="-90" max="90" step="any" placeholder="Opcional"></label><label>Longitud<input id="addrLng" type="number" min="-180" max="180" step="any" placeholder="Opcional"></label></div>
+   <label>Enlace de Google Maps u OpenStreetMap<input id="addrMapUrl" type="url" maxlength="1500" placeholder="Opcional"></label>
+   <button id="locateBtn" type="button" class="chip">Usar ubicación actual</button>
+  </details>
+  <div id="mapPreview" class="map-links"></div><p id="locationStatus" class="note" role="status"></p>
+  <label class="check-label"><input id="addrDefault" type="checkbox"> Usar como domicilio predeterminado</label>
+  <button class="primary" type="submit">Guardar domicilio</button>
+ </form>
+</dialog>
+<dialog id="deliveryMapDialog" class="form-dialog delivery-map-dialog">
+ <div class="dialog-head"><h2>Entregas en Nogoyá</h2><button type="button" id="closeDeliveryMap" class="text-btn">Cerrar</button></div>
+ <p class="sub">Probá un recorrido marcando la salida y los domicilios en el mapa.</p>
+ <div class="delivery-map-controls"><label for="mapTarget">Punto que vas a marcar</label><select id="mapTarget"></select><button type="button" id="addMapStop" class="chip">+ Agregar parada</button></div>
+ <div id="deliveryMap" class="delivery-map-canvas"></div>
+ <p class="note">Arrastrá para mover el mapa. Tocá un lugar para marcar el punto seleccionado.</p>
+ <details class="map-coordinates"><summary>Ingresar coordenadas manualmente</summary>
+  <div class="delivery-map-controls"><label>Latitud<input id="manualLat" type="number" step="any" min="-85" max="85" placeholder="-32.39564"></label>
+  <label>Longitud<input id="manualLng" type="number" step="any" min="-180" max="180" placeholder="-59.78808"></label>
+  <button type="button" id="setManualPoint" class="chip">Marcar punto</button></div>
+ </details>
+ <div id="mapStopList" class="map-stop-list"></div>
+ <div class="delivery-map-controls"><label>Consumo (L/100 km)<input id="mapConsumption" type="number" min="1" max="50" value="9"></label><button type="button" id="calculateDelivery" class="primary">Calcular recorrido</button></div>
+ <p id="mapResult" class="notice" role="status" aria-live="polite" hidden></p>
+ <p class="note">El mapa usa OpenStreetMap. Al calcular, las coordenadas se envían a servicios públicos de rutas de FOSSGIS u OSRM. Los tiempos son estimados.</p>
+</dialog>
+<script src="catalog.js"></script>
+<script src="catalog-store.js"></script>
+<script src="app.js"></script>
+<script src="voice.js"></script>
+<script src="profile.js"></script>
+
+<script src="logistics-core.js"></script>
+<script src="logistics-map.js"></script>
+<script src="customer-tools.js"></script>
+<script src="order-confirm.js"></script>
+<script src="storefront.js"></script>
+<script src="showcase.js"></script>
+<script src="delivery-map.js"></script>
+</body>
+</html>

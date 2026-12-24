@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 330 80" role="img" aria-label="QUVIG">
+  <defs>
+    <linearGradient id="base" x2="1" y2="1">
+      <stop stop-color="#21464c"/><stop offset="1" stop-color="#10272e"/>
+    </linearGradient>
+    <linearGradient id="mint" x1="0" y1="0" x2="1" y2="1">
+      <stop stop-color="#b9f8d0"/><stop offset=".55" stop-color="#56dcb2"/><stop offset="1" stop-color="#14a888"/>
+    </linearGradient>
+  </defs>
+  <rect x="1" y="1" width="78" height="78" rx="21" fill="url(#base)" stroke="#467077" stroke-width="1.5"/>
+  <path fill="url(#mint)" fill-rule="evenodd" d="M30 13h18l17 17v17L54 58l10 10H48l-5-5H30L14 47V30L30 13Zm5 11L25 34v9l10 10h9l10-10v-9L44 24h-9Z"/>
+  <path d="m46 46 9 1 13 15H55L40 46h6Z" fill="#d4f58c"/>
+<g fill="#18353b" transform="translate(96 20)">
+ <path fill-rule="evenodd" d="M17 0h19l13 13v19L38 43l8 8H33l-5-5H17L3 32V13L17 0Zm3 9-8 8v11l9 9h7l-5-5h11l3 1 3-4V17l-8-8H20Z"/>
+ <path d="M58 0h9v29l8 8h10l8-8V0h9v33L89 46H71L58 33V0Zm42 0h10l15 35 15-35h10l-21 46h-8L100 0Zm57 0h9v46h-9zM190 0h24l10 10-6 7-8-8h-16l-9 9v11l9 8h17l5-5v-5h-15v-8h24v18l-11 9h-23l-15-14V14L190 0Z"/>
+</g></svg>
