@@ -276,12 +276,44 @@ main{max-width:1300px;margin:auto;padding:28px 4% 60px}h1,h2,h3,p{margin:0}h1{fo
 .offer-cta-btn:hover{border-color:#e64f36;background:#ffe4dd}
 .offer-cta-btn.active{background:#e64f36;border-color:#e64f36;color:#fff}
 .customer-offers-box{margin:0 0 18px}
-html[data-zoom="lg"]{font-size:18px}
-html[data-zoom="lg"] main{zoom:1.12}
-html[data-zoom="xl"]{font-size:20px}
-html[data-zoom="xl"] main{zoom:1.25}
+html[data-zoom="lg"]{font-size:19px}
+html[data-zoom="lg"] main{font-size:1.15rem}
+html[data-zoom="lg"] .customer-product h3,html[data-zoom="lg"] .customer-product .price,html[data-zoom="lg"] .customer-price strong{font-size:1.25rem}
+html[data-zoom="lg"] button,html[data-zoom="lg"] input,html[data-zoom="lg"] select{font-size:1.08rem}
+
+html[data-zoom="xl"]{font-size:21px}
+html[data-zoom="xl"] main{font-size:1.3rem}
+html[data-zoom="xl"] .customer-product h3,html[data-zoom="xl"] .customer-product .price,html[data-zoom="xl"] .customer-price strong{font-size:1.45rem}
+html[data-zoom="xl"] button,html[data-zoom="xl"] input,html[data-zoom="xl"] select{font-size:1.18rem;padding:12px 14px}
+html[data-zoom="xl"] .cards,html[data-zoom="xl"] .customer-catalog .cards{grid-template-columns:repeat(auto-fill,minmax(230px,1fr))}
+
+html[data-zoom="3x"]{font-size:24px}
+html[data-zoom="3x"] main{font-size:1.5rem}
+html[data-zoom="3x"] .customer-hero h1{font-size:2rem}
+html[data-zoom="3x"] .customer-product h3,html[data-zoom="3x"] .customer-product .price,html[data-zoom="3x"] .customer-price strong{font-size:1.7rem}
+html[data-zoom="3x"] button,html[data-zoom="3x"] input,html[data-zoom="3x"] select{font-size:1.3rem;padding:14px 16px}
+html[data-zoom="3x"] .cards,html[data-zoom="3x"] .customer-catalog .cards,html[data-zoom="3x"] .customer-departments{grid-template-columns:1fr}
+html[data-zoom="3x"] .customer-carousel>.customer-product{flex:0 0 85%}
+@media(max-width:680px){
+ html[data-zoom="xl"] .cards,html[data-zoom="xl"] .customer-catalog .cards,html[data-zoom="xl"] .customer-departments{grid-template-columns:1fr}
+ html[data-zoom="lg"] .cards,html[data-zoom="lg"] .customer-catalog .cards{grid-template-columns:1fr}
+}
+
 .modes button.zoom-btn{background:#23464f;border-color:#749ea7;color:#fff}
-.modes button.zoom-btn[data-level="lg"],.modes button.zoom-btn[data-level="xl"]{background:var(--lime);border-color:var(--lime);color:var(--dark)}
+.modes button.zoom-btn[data-level="lg"],.modes button.zoom-btn[data-level="xl"],.modes button.zoom-btn[data-level="3x"]{background:var(--lime);border-color:var(--lime);color:var(--dark)}
+
+.floating-cart-btn{position:fixed;right:16px;bottom:16px;z-index:20;display:inline-flex;align-items:center;gap:10px;padding:13px 18px;border-radius:999px;border:2px solid var(--lime);background:var(--dark);color:#fff;font-size:14px;font-weight:800;box-shadow:0 10px 28px #0a1f2455}
+.floating-cart-btn:hover{background:#0b685f;border-color:#fff}
+.floating-cart-count{min-width:24px;height:24px;padding:0 7px;border-radius:999px;background:var(--lime);color:var(--dark);display:grid;place-items:center;font-size:12px;font-weight:900}
+.cart-modal{width:min(540px,95vw);padding:18px;border-radius:20px}
+.cart-close-x{width:36px;height:36px;padding:0;border-radius:50%;font-size:17px;line-height:1;display:grid;place-items:center}
+.cart-quick-add{margin-top:12px;padding-top:12px;border-top:1px dashed var(--line)}
+.cart-quick-results{display:grid;gap:6px;margin-top:8px;max-height:180px;overflow:auto}
+.cart-quick-item{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:#f8fbfa}
+.cart-quick-item div{min-width:0}
+.cart-quick-item b{display:block;font-size:13px}
+.cart-quick-item small{color:var(--muted);font-size:12px}
+.cart-quick-item button{padding:6px 10px;font-size:12px;flex:none}
 .credit-card-print{display:grid;justify-items:center;gap:8px;padding:18px;margin-bottom:14px;border:2px dashed var(--teal);border-radius:16px;background:#f7fbfa;text-align:center}
 .credit-card-print strong{font-size:19px}
 .credit-card-print span{font-size:14px;font-weight:700;color:var(--teal)}

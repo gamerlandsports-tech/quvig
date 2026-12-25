@@ -104,6 +104,18 @@
   </div>
   <div class="actions"><button type="button" class="primary wide" id="printCreditCard">Imprimir credencial</button></div>
  </dialog>
+ <dialog id="customerCartDialog" class="cart-modal">
+  <div class="heading">
+   <div><span class="customer-kicker">Tu compra</span><h2>Pedido actual <span id="cartModalBadge" class="customer-cart-badge"></span></h2></div>
+   <button type="button" class="cart-close-x" data-close="customerCartDialog" aria-label="Cerrar carrito">✕</button>
+  </div>
+  <div id="customerCartModalBody"></div>
+  <div class="cart-quick-add">
+   <label>Agregar otro producto<input id="cartQuickSearch" type="search" placeholder="Escribí para sumar algo más…"></label>
+   <div id="cartQuickResults" class="cart-quick-results"></div>
+  </div>
+  <div id="customerCartModalFooter"></div>
+ </dialog>
  <script src="/zxing.min.js"></script>
  <script src="/quvig.js"></script>
 </body>
