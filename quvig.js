@@ -577,9 +577,11 @@ function renderSeller() {
   $('payment').addEventListener('change',e=>{
     payment=e.target.value;
     if($('saleCreditBox')) $('saleCreditBox').hidden=payment!=='Fiado';
+    updateSaleCreditBanner();
     cartLines();
   });
-  $('saleCreditCustomer')?.addEventListener('change',e=>{selectedCreditCustomerId=e.target.value;});
+  $('saleCreditCustomer')?.addEventListener('change',e=>{selectedCreditCustomerId=e.target.value;updateSaleCreditBanner();});
+  updateSaleCreditBanner();
   saleResults(); cartLines(); bindShiftPanel(); renderIncomingOrders();
 }
 function renderSale() {
@@ -587,15 +589,15 @@ function renderSale() {
   $('app').innerHTML='<div class="heading sales-heading"><div><div class="eyebrow">Módulo Dueño · Cajero</div><h1>Ventas</h1></div><button type="button" data-mode="admin">ADMIN</button>'+ 
     '<div class="sale-identity"><label class="operator-heading"><span>Vendedor</span><input id="operator" maxlength="70" value="'+escapeHtml(operators[mode])+'"></label>'+registerBox+'</div></div>'+
     (mode==='caja'?'<div class="toolbar"><button class="primary" type="button" data-register-qr>Mostrar QR de esta caja</button></div>':'')+
-    '<section id="incomingOrders" class="incoming-orders panel" hidden></section><div class="sales-layout"><section class="panel"><h2>Agregar productos</h2><div class="toolbar"><button class="primary scanner-button" data-camera>'+cameraIcon+' Scanner</button><button data-voice>🎙 Voz</button></div><p id="voiceStatus" class="muted" role="status"></p>'+ 
+    '<section id="incomingOrders" class="incoming-orders panel" hidden></section><div class="sales-layout"><section class="panel"><h2>Agregar productos</h2><div class="toolbar"><button class="primary scanner-button" data-camera>'+cameraIcon+' Scanner</button><button type="button" data-camera-credit>🪪 Escanear cliente Fiado</button><button data-voice>🎙 Voz</button></div><p id="voiceStatus" class="muted" role="status"></p>'+ 
     '<label class="search-label">Búsqueda manual<input id="saleSearch" autocomplete="off" placeholder="Nombre, marca o presentación…" value="'+escapeHtml(query)+'"></label>'+
     '<div id="saleResults" class="results"></div><div id="quickProducts"></div></section>'+
     '<aside class="panel sale-order"><div class="heading"><h2>Pedido actual</h2><button data-clear>Vaciar</button></div>'+
     '<div id="cartLines"></div><div id="cartDiscount" class="discount-breakdown" hidden></div><div class="total"><span>Total</span><b id="cartTotal"></b></div>'+
     '<label>Forma de pago<select id="payment">'+['Efectivo','Débito','Crédito','Transferencia','Fiado','Otro'].map(v=>'<option '+(payment===v?'selected':'')+'>'+v+'</option>').join('')+'</select></label>'+
-    '<div id="saleCreditBox" '+(payment==='Fiado'?'':'hidden')+' style="margin-top:8px"><label>Cliente Fiado (DNI o escaneá su QR)<select id="saleCreditCustomer"><option value="">Elegir cliente…</option>'+
+    '<div id="saleCreditBox" '+(payment==='Fiado'?'':'hidden')+' style="margin-top:8px"><label>Cliente Fiado (DNI o escaneá su tarjeta)<select id="saleCreditCustomer"><option value="">Elegir cliente…</option>'+
     creditState.customers.map(c=>'<option value="'+escapeHtml(c.id)+'" '+(selectedCreditCustomerId===c.id?'selected':'')+'>'+escapeHtml(c.name)+' · DNI '+escapeHtml(c.dni)+' (Debe '+money(c.balance)+')</option>').join('')+
-    '</select></label></div>'+
+    '</select></label><div id="saleCreditBanner"></div></div>'+
     '<div class="toolbar"><button id="checkout" class="primary wide" data-checkout>Confirmar venta</button></div></aside></div>'+shiftPanelMarkup();
   $('saleSearch').addEventListener('input',e=>{query=e.target.value; saleResults();});
   $('operator').addEventListener('input',e=>operators[mode]=e.target.value);
@@ -609,9 +611,11 @@ function renderSale() {
   $('payment').addEventListener('change',e=>{
     payment=e.target.value;
     if($('saleCreditBox')) $('saleCreditBox').hidden=payment!=='Fiado';
+    updateSaleCreditBanner();
     cartLines();
   });
-  $('saleCreditCustomer')?.addEventListener('change',e=>{selectedCreditCustomerId=e.target.value;});
+  $('saleCreditCustomer')?.addEventListener('change',e=>{selectedCreditCustomerId=e.target.value;updateSaleCreditBanner();});
+  updateSaleCreditBanner();
   saleResults(); cartLines(); bindShiftPanel(); renderIncomingOrders();
 }
 function saleResults() {
@@ -789,6 +793,12 @@ $('weightDialog').addEventListener('close',()=>{
   weightProductId=null; resumeScannerAfterWeight=false; editingWeight=false;
   if(resume&&saleModes.includes(mode))setTimeout(()=>{if(!$('weightDialog').open&&!$('cameraDialog').open)startCamera('sale');},150);
 });
+function updateSaleCreditBanner() {
+  const box=$('saleCreditBanner');
+  if(!box)return;
+  const c=(creditState.customers||[]).find(x=>x.id===selectedCreditCustomerId);
+  box.innerHTML=c?'<div class="credit-active-banner"><b>Cliente cargado: '+escapeHtml(c.name)+'</b><small>DNI '+escapeHtml(c.dni)+' · Deuda al día: '+money(c.balance)+'</small></div>':'';
+}
 function findCreditCustomerByCode(code) {
   const raw=String(code||'').trim();
   const dniMatch=raw.match(/^QUVIG-DNI-(\d{6,12})$/i)||raw.match(/^(\d{6,12})$/);
@@ -803,7 +813,8 @@ function addCode(code) {
     if($('payment')) $('payment').value='Fiado';
     if($('saleCreditBox')) $('saleCreditBox').hidden=false;
     if($('saleCreditCustomer')) $('saleCreditCustomer').value=creditCust.id;
-    toast('Cliente Fiado: '+creditCust.name+' · Deuda actual: '+money(creditCust.balance));
+    updateSaleCreditBanner();
+    toast('Cliente Fiado cargado: '+creditCust.name+' · Deuda: '+money(creditCust.balance));
     return;
   }
   const p=products.find(p=>p.barcode===value||p.id===value);
@@ -1320,6 +1331,7 @@ document.addEventListener('click',e=>{
   if(b.hasAttribute('data-clear')){const id=customerOrderByMode[mode];carts[mode].clear();customerOrderByMode[mode]='';cartLines();renderIncomingOrders();if(id)api('orders/'+id+'/release',{operator:operators[mode]}).then(()=>api('orders')).then(next=>{orders=next;renderIncomingOrders();}).catch(err=>toast(err.message));return;}
   if(b.hasAttribute('data-checkout')){checkout();return;}
   if(b.hasAttribute('data-camera')){startCamera('sale');return;}
+  if(b.hasAttribute('data-camera-credit')){startCamera('sale');return;}
   if(b.hasAttribute('data-public-camera')){startCamera('public');return;}
   if(b.hasAttribute('data-camera-editor')){startCamera('editor');return;}
   if(b.hasAttribute('data-voice')){voiceSearch();}
@@ -1401,6 +1413,23 @@ $('zoomToggle')?.addEventListener('click',()=>{
 });
 applyZoom(localStorage.getItem('quvig-zoom')||'normal');
 
+function drawBarcodePattern(canvas, text) {
+  if (!canvas) return;
+  const ctx = canvas.getContext('2d');
+  const w = canvas.width, h = canvas.height;
+  ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, w, h);
+  // Deterministic high-contrast bar pattern + quiet zones for visual card + QR companion
+  const bars = [];
+  for (let i = 0; i < text.length; i++) {
+    const code = text.charCodeAt(i);
+    for (let bit = 6; bit >= 0; bit--) bars.push((code >> bit) & 1);
+    bars.push(0);
+  }
+  const margin = 14, barW = Math.max(1, Math.floor((w - margin * 2) / bars.length));
+  const startX = Math.floor((w - bars.length * barW) / 2);
+  ctx.fillStyle = '#122930';
+  bars.forEach((b, idx) => { if (b) ctx.fillRect(startX + idx * barW, 4, barW, h - 8); });
+}
 function showCreditQr(customer) {
   const code=customer.code||('QUVIG-DNI-'+customer.dni);
   const matrix=new ZXing.QRCodeWriter().encode(code,ZXing.BarcodeFormat.QR_CODE,240,240,new Map());
@@ -1410,13 +1439,35 @@ function showCreditQr(customer) {
   ctx.fillStyle='#fff'; ctx.fillRect(0,0,canvas.width,canvas.height);
   ctx.fillStyle='#122930';
   for(let y=0;y<matrix.getHeight();y++) for(let x=0;x<matrix.getWidth();x++) if(matrix.get(x,y)) ctx.fillRect(x,y,1,1);
+  drawBarcodePattern($('creditBarcodeCanvas'), code);
   $('creditQrName').textContent=customer.name;
   $('creditCardTitle').textContent=customer.name;
   $('creditCardDni').textContent='DNI '+customer.dni;
+  $('creditCardMeta').textContent=[customer.phone,customer.address].filter(Boolean).join(' · ')||'Cliente habilitado';
   $('creditCardCode').textContent=code;
   $('creditQrDialog').showModal();
 }
 $('printCreditCard')?.addEventListener('click',()=>{window.print();});
+$('downloadCreditCard')?.addEventListener('click',()=>{
+  const qr=$('creditQrCanvas'), bar=$('creditBarcodeCanvas');
+  const out=document.createElement('canvas'); out.width=360; out.height=430;
+  const ctx=out.getContext('2d');
+  ctx.fillStyle='#fff'; ctx.fillRect(0,0,out.width,out.height);
+  ctx.strokeStyle='#087b70'; ctx.lineWidth=4; ctx.strokeRect(8,8,out.width-16,out.height-16);
+  ctx.fillStyle='#087b70'; ctx.font='bold 14px sans-serif'; ctx.textAlign='center';
+  ctx.fillText('QUVIG · TARJETA CLIENTE FIADO',180,36);
+  ctx.fillStyle='#122930'; ctx.font='bold 20px sans-serif';
+  ctx.fillText($('creditCardTitle').textContent,180,66);
+  ctx.font='bold 14px sans-serif';
+  ctx.fillText($('creditCardDni').textContent,180,90);
+  if(qr) ctx.drawImage(qr,80,104,200,200);
+  if(bar) ctx.drawImage(bar,50,316,260,52);
+  ctx.font='12px monospace';
+  ctx.fillText($('creditCardCode').textContent,180,394);
+  const a=document.createElement('a'); a.href=out.toDataURL('image/png');
+  a.download='tarjeta-fiado-'+($('creditCardDni').textContent.replace(/\s+/g,'-'))+'.png';
+  a.click();
+});
 $('creditCustomerForm')?.addEventListener('submit',async e=>{
   e.preventDefault();
   const form=e.currentTarget, body=Object.fromEntries(new FormData(form));
@@ -1465,7 +1516,7 @@ function renderCreditAdmin() {
     '<div class="stats"><div class="stat"><span class="muted">Clientes habilitados</span><b>'+customers.length+'</b></div><div class="stat"><span class="muted">Total Fiado al día</span><b>'+money(totalFiado)+'</b></div></div>'+
     '<section class="panel"><div class="heading"><div><h2>Clientes de Fiado</h2><p class="muted">Los saldos se actualizan automáticamente al precio vigente del día. Tocá un cliente para ver su cuenta o imprimir su QR.</p></div><button type="button" class="primary" id="openNewCreditCustomer">+ Nuevo cliente Fiado</button></div>'+
     (customers.length?'<div class="table-wrap"><table class="excel-table"><thead><tr><th>Cliente</th><th>DNI</th><th>Deuda al día</th><th>Pendientes</th><th>Credencial</th><th>Cuenta</th></tr></thead><tbody>'+
-    customers.map(c=>'<tr><td><b>'+escapeHtml(c.name)+'</b><div class="muted">'+escapeHtml(c.phone||c.address||'')+'</div></td><td>'+escapeHtml(c.dni)+'</td><td><b>'+money(c.balance)+'</b></td><td>'+c.pendingCount+'</td><td><button type="button" data-credit-qr="'+escapeHtml(c.id)+'">Ver / Imprimir QR</button></td><td><button type="button" class="primary" data-credit-detail="'+escapeHtml(c.id)+'">Ver cuenta</button></td></tr>').join('')+
+    customers.map(c=>'<tr><td><b>'+escapeHtml(c.name)+'</b><div class="muted">'+escapeHtml(c.phone||c.address||'')+'</div></td><td>'+escapeHtml(c.dni)+'</td><td><b>'+money(c.balance)+'</b></td><td>'+c.pendingCount+'</td><td><button type="button" data-credit-qr="'+escapeHtml(c.id)+'">🪪 Tarjeta / QR</button></td><td><button type="button" class="primary" data-credit-detail="'+escapeHtml(c.id)+'">Ver cuenta</button></td></tr>').join('')+
     '</tbody></table></div>':'<p class="empty">Todavía no hay clientes registrados para Fiado.</p>')+'</section>';
   $('openNewCreditCustomer').addEventListener('click',()=>{
     const f=$('creditCustomerForm'); f.reset(); f.elements.id.value=''; $('creditCustomerError').textContent=''; $('creditCustomerTitle').textContent='Nuevo cliente de Fiado'; $('creditCustomerDialog').showModal();

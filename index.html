@@ -95,14 +95,16 @@
   <p id="creditCustomerError" class="error" role="status"></p>
   <button class="primary" type="submit">Guardar cliente</button>
  </form></dialog>
- <dialog id="creditQrDialog"><div class="heading"><div><div class="eyebrow">Credencial Fiado</div><h2 id="creditQrName">Cliente</h2></div><button type="button" data-close="creditQrDialog">Cerrar</button></div>
+ <dialog id="creditQrDialog"><div class="heading"><div><div class="eyebrow">Tarjeta de cliente · Fiado</div><h2 id="creditQrName">Cliente</h2></div><button type="button" data-close="creditQrDialog">Cerrar</button></div>
   <div id="creditCardPrint" class="credit-card-print">
+   <div class="credit-card-head"><span>QUVIG · LIBRETA / FIADO</span><b id="creditCardDni"></b></div>
    <strong id="creditCardTitle"></strong>
-   <span id="creditCardDni"></span>
+   <p id="creditCardMeta" class="muted"></p>
    <canvas id="creditQrCanvas" width="240" height="240" aria-label="Código QR del cliente"></canvas>
+   <canvas id="creditBarcodeCanvas" width="260" height="54" aria-label="Código de barras del cliente"></canvas>
    <small id="creditCardCode"></small>
   </div>
-  <div class="actions"><button type="button" class="primary wide" id="printCreditCard">Imprimir credencial</button></div>
+  <div class="actions"><button type="button" id="downloadCreditCard">Descargar PNG</button><button type="button" class="primary" id="printCreditCard">Imprimir tarjeta</button></div>
  </dialog>
  <dialog id="customerCartDialog" class="cart-modal">
   <div class="heading">
