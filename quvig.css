@@ -254,7 +254,23 @@ main{max-width:1300px;margin:auto;padding:28px 4% 60px}h1,h2,h3,p{margin:0}h1{fo
 .customer-cart-total{display:flex;justify-content:space-between;align-items:center;font-size:15px}
 .customer-cart-total b{font-size:21px;color:var(--teal)}
 .customer-cart-buttons{display:flex;flex-wrap:wrap;gap:8px}
-.customer-cart-buttons button{flex:1;min-width:160px;font-size:13px}.incoming-orders{margin:10px 0 16px;border-color:#b7d9c9;background:#f7fbf7}.incoming-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:10px}.incoming-head h2{font-size:20px}.incoming-head>span{color:var(--teal);font-size:12px;font-weight:700}.incoming-list{display:grid;gap:8px}.incoming-order{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(170px,1fr) auto;align-items:center;gap:10px;padding:11px;border:1px solid var(--line);border-radius:11px;background:#fff}.incoming-order>div:first-child{min-width:0}.incoming-order b,.incoming-order small,.incoming-type{display:block}.incoming-order small{margin-top:3px;color:var(--muted);font-size:12px}.incoming-type{margin-top:3px;color:var(--teal);font-size:12px;font-weight:700}.incoming-order details{font-size:12px}.incoming-order details summary{cursor:pointer;font-weight:700}.incoming-order>button{font-size:12px;padding:8px 10px}.register-qr-wrap{display:grid;place-items:center;padding:12px}.register-qr-wrap canvas{width:min(300px,75vw);height:auto;image-rendering:pixelated;background:#fff}.register-qr-link{display:block;max-width:80vw;overflow-wrap:anywhere;text-align:center;color:var(--teal);font-size:12px}textarea{font:inherit;border:1px solid #c8d7d3;border-radius:10px;background:white;color:var(--ink);padding:10px;resize:vertical}
+.customer-cart-buttons button{flex:1;min-width:160px;font-size:13px}
+.customer-departments{display:grid;grid-template-columns:repeat(auto-fill,minmax(135px,1fr));gap:7px;margin-bottom:14px}
+.customer-department{min-height:46px;display:flex;align-items:center;gap:8px;padding:6px 9px;border-radius:11px;text-align:left;box-shadow:0 2px 6px #17323a08}
+.customer-department.selected{background:var(--dark);border-color:var(--dark);color:#fff}
+.customer-department.selected b{color:var(--lime)}
+.customer-department.selected .department-icon{background:#ffffff1a}
+.department-icon{width:28px;height:28px;border-radius:8px;background:#edf5ee;font-size:15px;display:grid;place-items:center;overflow:hidden;flex:none}
+.department-icon img{width:22px;height:22px;object-fit:contain}
+.customer-department>span:nth-child(2){flex:1;font-size:12px;font-weight:700;line-height:1.15}
+.customer-department b{font-size:15px}
+@media(max-width:680px){
+ .customer-departments{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+ .customer-department{min-height:42px;padding:5px 8px;gap:6px}
+ .department-icon{width:24px;height:24px;font-size:14px}
+ .department-icon img{width:19px;height:19px}
+ .customer-department>span:nth-child(2){font-size:11.5px}
+}.incoming-orders{margin:10px 0 16px;border-color:#b7d9c9;background:#f7fbf7}.incoming-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:10px}.incoming-head h2{font-size:20px}.incoming-head>span{color:var(--teal);font-size:12px;font-weight:700}.incoming-list{display:grid;gap:8px}.incoming-order{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(170px,1fr) auto;align-items:center;gap:10px;padding:11px;border:1px solid var(--line);border-radius:11px;background:#fff}.incoming-order>div:first-child{min-width:0}.incoming-order b,.incoming-order small,.incoming-type{display:block}.incoming-order small{margin-top:3px;color:var(--muted);font-size:12px}.incoming-type{margin-top:3px;color:var(--teal);font-size:12px;font-weight:700}.incoming-order details{font-size:12px}.incoming-order details summary{cursor:pointer;font-weight:700}.incoming-order>button{font-size:12px;padding:8px 10px}.register-qr-wrap{display:grid;place-items:center;padding:12px}.register-qr-wrap canvas{width:min(300px,75vw);height:auto;image-rendering:pixelated;background:#fff}.register-qr-link{display:block;max-width:80vw;overflow-wrap:anywhere;text-align:center;color:var(--teal);font-size:12px}textarea{font:inherit;border:1px solid #c8d7d3;border-radius:10px;background:white;color:var(--ink);padding:10px;resize:vertical}
 @media(max-width:760px){
  #adminProducts{overflow:visible}
  #adminProducts table,#adminProducts tbody{display:block;width:100%}

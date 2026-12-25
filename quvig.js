@@ -156,6 +156,24 @@ function categoryButtons() {
     [...new Set(products.map(p=>p.category))].sort((a,b)=>a.localeCompare(b,'es')).map(c=>
       '<button data-category="'+escapeHtml(c)+'" class="'+(category===c?'active':'')+'">'+escapeHtml(c)+'</button>').join('')+'</div>';
 }
+function departmentIcon(cat) {
+  const c=norm(cat);
+  if(!c) return '🛒';
+  if(c.includes('almacen')) return '<img src="/rubros/almacen.png" alt="">';
+  if(c.includes('bebida')) return '<img src="/rubros/bebidas.png" alt="">';
+  if(c.includes('carnic')) return '<img src="/rubros/carniceria.png" alt="">';
+  if(c.includes('helado')) return '<img src="/rubros/helados.png" alt="">';
+  if(c.includes('lacteo')) return '<img src="/rubros/lacteos.png" alt="">';
+  if(c.includes('limpieza')) return '<img src="/rubros/limpieza.png" alt="">';
+  if(c.includes('verduler')) return '<img src="/rubros/verduleria.png" alt="">';
+  if(c.includes('golosina')||c.includes('kiosco')) return '🍬';
+  if(c.includes('panad')) return '🥐';
+  if(c.includes('fiambre')||c.includes('queso')) return '🧀';
+  if(c.includes('perfum')||c.includes('higiene')) return '🧴';
+  if(c.includes('congelad')) return '❄️';
+  if(c.includes('granel')) return '⚖️';
+  return '📦';
+}
 function renderPublic() {
   const categories=[...new Set(products.map(p=>p.category).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'es'));
   const featured=(popularIds.map(id=>products.find(p=>p.id===id)).filter(Boolean).length
@@ -164,7 +182,7 @@ function renderPublic() {
   const offers=products.filter(p=>p.offerPrice&&p.offerPrice<p.price).slice(0,16);
   $('app').innerHTML = '<section class="customer-hero"><div class="customer-copy"><div class="customer-location"><i></i>Nogoyá · Entre Ríos</div><h1>Decilo, compralo, <span>tenelo...</span></h1><p>Armá tu lista del súper con tu voz o escribiendo. Elegí cada producto a tu ritmo.</p><label class="customer-search"><span aria-hidden="true">⌕</span><input id="publicSearch" placeholder="¿Qué estás buscando?" value="'+escapeHtml(query)+'" aria-label="Buscar productos"><button id="heroSearch" type="button" aria-label="Buscar">Buscar</button></label><div class="customer-tools"><button type="button" data-public-camera>'+cameraIcon+'<span>Scanner</span></button><button type="button" data-voice>🎙 <span>Voz</span></button><span id="voiceStatus" role="status" aria-live="polite"></span></div></div><img class="customer-art" src="/hero-market.svg" alt=""></section>'+
     '<div id="customerCartHolder"></div>'+customerRailMarkup('customerOffers','Ofertas del local','Promos activas')+customerRailMarkup('customerPopular','Los más elegidos','Favoritos del quiosco')+
-    '<section class="customer-section customer-catalog"><div class="customer-section-head"><div><span class="customer-kicker">Catálogo completo</span><h2 id="customerResultsTitle">Todos los productos</h2></div><span id="publicCount" class="muted"></span></div><div class="customer-departments customer-departments-inline">'+categories.map((c,i)=>'<button class="customer-department '+(category===c?'selected':'')+'" data-public-category="'+escapeHtml(c)+'"><span class="department-icon">'+['🥫','🥤','🍪','🍬','🥖','🧀','🧹','🛍️'][i%8]+'</span><span>'+escapeHtml(c)+'</span><b>›</b></button>').join('')+'</div>'+categoryButtons()+'<div id="publicCards" class="cards"></div><button id="publicMore" class="customer-more hidden" type="button">Mostrar más productos</button></section>';
+    '<section class="customer-section customer-catalog"><div class="customer-section-head"><div><span class="customer-kicker">Catálogo completo</span><h2 id="customerResultsTitle">'+(category?escapeHtml(category):'Todos los productos')+'</h2></div><span id="publicCount" class="muted"></span></div><div class="customer-departments customer-departments-inline"><button class="customer-department '+(!category?'selected':'')+'" data-public-category=""><span class="department-icon">'+departmentIcon('')+'</span><span>Todos</span><b>›</b></button>'+categories.map(c=>'<button class="customer-department '+(category===c?'selected':'')+'" data-public-category="'+escapeHtml(c)+'"><span class="department-icon">'+departmentIcon(c)+'</span><span>'+escapeHtml(c)+'</span><b>›</b></button>').join('')+'</div><div id="publicCards" class="cards"></div><button id="publicMore" class="customer-more hidden" type="button">Mostrar más productos</button></section>';
   const input=$('publicSearch'); input.addEventListener('input',e=>{query=e.target.value; publicLimit=24; publicCards();});
   $('heroSearch').addEventListener('click',()=>{$('customerResultsTitle').scrollIntoView({behavior:'smooth',block:'start'});input.focus();});
   document.querySelector('[data-public-camera]').addEventListener('click',()=>startCamera('public'));
