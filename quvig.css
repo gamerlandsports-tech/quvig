@@ -8,9 +8,9 @@ main{max-width:1300px;margin:auto;padding:28px 4% 60px}h1,h2,h3,p{margin:0}h1{fo
 .brand small{letter-spacing:.6px}
 .cashier-login{width:min(100%,460px);margin:clamp(18px,7vh,72px) auto}.cashier-login h1{margin-bottom:10px}.cashier-login form{display:grid;gap:12px;margin-top:20px}.cashier-create-form{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));align-items:end;gap:10px;margin-top:16px}.cashier-create-form button{min-height:42px}
 
-.scan-view{position:relative;overflow:hidden;border-radius:12px;background:#142c32}
-.scan-view video{display:block;width:100%;min-height:180px}
-.scan-guide{position:absolute;inset:25% 10%;border:2px solid #b9f8d0;border-radius:12px;pointer-events:none;box-shadow:0 0 0 999px #10272e45;overflow:hidden}
+.scan-view{position:relative;overflow:hidden;border-radius:12px;background:#142c32;aspect-ratio:16/10;max-height:260px}
+.scan-view video{display:block;width:100%;height:100%;object-fit:cover}
+.scan-guide{position:absolute;inset:28% 4%;border:2px solid #b9f8d0;border-radius:12px;pointer-events:none;box-shadow:0 0 0 999px #10272e45;overflow:hidden}
 .scan-guide::after{content:"";position:absolute;left:6%;right:6%;height:2px;background:linear-gradient(90deg,transparent,#d0f29c,transparent);box-shadow:0 0 8px #d0f29c;animation:scanLine 1.8s ease-in-out infinite}
 @keyframes scanLine{0%,100%{top:18%;opacity:.5}50%{top:82%;opacity:1}}
 .camera-actions{display:flex;align-items:center;gap:8px}
