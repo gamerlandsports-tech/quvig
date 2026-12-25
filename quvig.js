@@ -14,7 +14,7 @@ const bulkProducts = [
   'Chisitos','Puflitos','3D','Conos','Papas fritas americanas',
   'Papas fritas tradicionales','Rueditas','Cascarones','Malvaviscos','Tutucas'
 ];
-let mode = 'catalogo', adminTab = 'resumen', products = [], sales = [], orders = [], cashiers = [], attendance = [], category = '', query = '', publicLimit = 24, day = localDay(new Date());
+let mode = 'catalogo', adminTab = 'resumen', products = [], sales = [], orders = [], cashiers = [], attendance = [], category = '', onlyOffers = false, popularCarouselTimer = null, query = '', publicLimit = 24, day = localDay(new Date());
 let selectedCashierId = null, cashierReportData = null, cashierPeriod = 'hoy', cashierFrom = localDay(new Date()), cashierTo = localDay(new Date()), cashierSlot = 'todas', cashierHourFrom = '00:00', cashierHourTo = '23:59';
 let settings = {cashDiscount:0};
 let popularIds = [], shiftExpanded = false, shiftSnapshot = '';
@@ -179,18 +179,35 @@ function renderPublic() {
   const featured=(popularIds.map(id=>products.find(p=>p.id===id)).filter(Boolean).length
     ? popularIds.map(id=>products.find(p=>p.id===id)).filter(Boolean)
     : products.slice(0,12)).slice(0,12);
-  const offers=products.filter(p=>p.offerPrice&&p.offerPrice<p.price).slice(0,16);
+  const offersCount=products.filter(p=>p.offerPrice&&p.offerPrice<p.price).length;
   $('app').innerHTML = '<section class="customer-hero"><div class="customer-copy"><div class="customer-location"><i></i>Nogoyá · Entre Ríos</div><h1>Decilo, compralo, <span>tenelo...</span></h1><p>Armá tu lista del súper con tu voz o escribiendo. Elegí cada producto a tu ritmo.</p><label class="customer-search"><span aria-hidden="true">⌕</span><input id="publicSearch" placeholder="¿Qué estás buscando?" value="'+escapeHtml(query)+'" aria-label="Buscar productos"><button id="heroSearch" type="button" aria-label="Buscar">Buscar</button></label><div class="customer-tools"><button type="button" data-public-camera>'+cameraIcon+'<span>Scanner</span></button><button type="button" data-voice>🎙 <span>Voz</span></button><span id="voiceStatus" role="status" aria-live="polite"></span></div></div><img class="customer-art" src="/hero-market.svg" alt=""></section>'+
-    '<div id="customerCartHolder"></div>'+customerRailMarkup('customerOffers','Ofertas del local','Promos activas')+customerRailMarkup('customerPopular','Los más elegidos','Favoritos del quiosco')+
-    '<section class="customer-section customer-catalog"><div class="customer-section-head"><div><span class="customer-kicker">Catálogo completo</span><h2 id="customerResultsTitle">'+(category?escapeHtml(category):'Todos los productos')+'</h2></div><span id="publicCount" class="muted"></span></div><div class="customer-departments customer-departments-inline"><button class="customer-department '+(!category?'selected':'')+'" data-public-category=""><span class="department-icon">'+departmentIcon('')+'</span><span>Todos</span><b>›</b></button>'+categories.map(c=>'<button class="customer-department '+(category===c?'selected':'')+'" data-public-category="'+escapeHtml(c)+'"><span class="department-icon">'+departmentIcon(c)+'</span><span>'+escapeHtml(c)+'</span><b>›</b></button>').join('')+'</div><div id="publicCards" class="cards"></div><button id="publicMore" class="customer-more hidden" type="button">Mostrar más productos</button></section>';
+    '<div id="customerCartHolder"></div>'+
+    customerRailMarkup('customerPopular','Los más vendidos','Favoritos del local')+
+    '<div class="customer-offer-cta"><button type="button" id="toggleOffersBtn" class="offer-cta-btn '+(onlyOffers?'active':'')+'"><span>🏷️ Ofertas'+(offersCount?' ('+offersCount+')':'')+'</span><b>'+(onlyOffers?'Ver todos':'Ver ofertas')+'</b></button></div>'+
+    '<section class="customer-section customer-catalog"><div class="customer-section-head"><div><span class="customer-kicker">Catálogo completo</span><h2 id="customerResultsTitle">'+(onlyOffers?'Ofertas':category?escapeHtml(category):'Todos los productos')+'</h2></div></div><div class="customer-departments customer-departments-inline"><button class="customer-department '+(!category&&!onlyOffers?'selected':'')+'" data-public-category=""><span class="department-icon">'+departmentIcon('')+'</span><span>Todos</span><b>›</b></button>'+categories.map(c=>'<button class="customer-department '+(category===c&&!onlyOffers?'selected':'')+'" data-public-category="'+escapeHtml(c)+'"><span class="department-icon">'+departmentIcon(c)+'</span><span>'+escapeHtml(c)+'</span><b>›</b></button>').join('')+'</div><div id="publicCards" class="cards"></div><button id="publicMore" class="customer-more hidden" type="button">Mostrar más productos</button></section>';
   const input=$('publicSearch'); input.addEventListener('input',e=>{query=e.target.value; publicLimit=24; publicCards();});
   $('heroSearch').addEventListener('click',()=>{$('customerResultsTitle').scrollIntoView({behavior:'smooth',block:'start'});input.focus();});
   document.querySelector('[data-public-camera]').addEventListener('click',()=>startCamera('public'));
-  document.querySelectorAll('[data-public-category]').forEach(b=>b.addEventListener('click',()=>{category=b.dataset.publicCategory;publicLimit=24;renderPublic();document.querySelector('.customer-catalog').scrollIntoView({behavior:'smooth'});}));
+  $('toggleOffersBtn').addEventListener('click',()=>{onlyOffers=!onlyOffers; if(onlyOffers)category=''; publicLimit=24; renderPublic(); document.querySelector('.customer-catalog').scrollIntoView({behavior:'smooth'});});
+  document.querySelectorAll('[data-public-category]').forEach(b=>b.addEventListener('click',()=>{onlyOffers=false;category=b.dataset.publicCategory;publicLimit=24;renderPublic();document.querySelector('.customer-catalog').scrollIntoView({behavior:'smooth'});}));
   document.querySelectorAll('[data-customer-rail]').forEach(b=>b.addEventListener('click',()=>$(b.dataset.customerRail)?.scrollBy({left:Number(b.dataset.direction)*300,behavior:'smooth'})));
   $('publicMore').addEventListener('click',()=>{publicLimit+=24;publicCards();});
-  document.querySelectorAll('[data-category]').forEach(b=>b.addEventListener('click',()=>{category=b.dataset.category;publicLimit=24;renderPublic();document.querySelector('.customer-catalog').scrollIntoView({behavior:'smooth'});}));
-  renderCustomerRail('customerOffers',offers); renderCustomerRail('customerPopular',featured); updateCustomerCart();
+  document.querySelectorAll('[data-category]').forEach(b=>b.addEventListener('click',()=>{onlyOffers=false;category=b.dataset.category;publicLimit=24;renderPublic();document.querySelector('.customer-catalog').scrollIntoView({behavior:'smooth'});}));
+  renderCustomerRail('customerPopular',featured); updateCustomerCart();
+  clearInterval(popularCarouselTimer);
+  const rail=$('customerPopular');
+  if(rail&&featured.length>1){
+    let paused=false;
+    rail.addEventListener('mouseenter',()=>{paused=true;});
+    rail.addEventListener('mouseleave',()=>{paused=false;});
+    rail.addEventListener('touchstart',()=>{paused=true;},{passive:true});
+    rail.addEventListener('touchend',()=>{setTimeout(()=>{paused=false;},2500);},{passive:true});
+    popularCarouselTimer=setInterval(()=>{
+      if(paused||!document.body.contains(rail))return;
+      if(rail.scrollLeft+rail.clientWidth>=rail.scrollWidth-12) rail.scrollTo({left:0,behavior:'smooth'});
+      else rail.scrollBy({left:230,behavior:'smooth'});
+    },4000);
+  }
   publicCards();
 }
 function customerRailMarkup(id,title,kicker){return '<section class="customer-section customer-rail-section" id="'+id+'Section"><div class="customer-section-head"><div><span class="customer-kicker">'+kicker+'</span><h2>'+title+'</h2></div><div class="customer-rail-controls"><button type="button" data-customer-rail="'+id+'" data-direction="-1" aria-label="Anterior">‹</button><button type="button" data-customer-rail="'+id+'" data-direction="1" aria-label="Siguiente">›</button></div></div><div class="customer-carousel" id="'+id+'"></div></section>';}
@@ -221,9 +238,8 @@ async function loadCustomerOrder(id){if(!saleModes.includes(mode))return;if(cust
 function renderIncomingOrders(){const box=$('incomingOrders');if(!box||!saleModes.includes(mode))return;const operator=operators[mode];const list=orders.filter(o=>{if(o.status==='taken'&&o.assignedOperator!==operator)return false;if(o.registerId&&o.registerId!==selectedRegisterId)return false;return o.status==='pending'||o.status==='taken';});box.hidden=!list.length;box.innerHTML=list.length?'<div class="incoming-head"><div><span class="customer-kicker">Pedidos de clientes</span><h2>Pedidos para preparar</h2></div><span>'+list.length+' en espera</span></div><div class="incoming-list">'+list.map(o=>'<article class="incoming-order"><div><b>'+escapeHtml(o.customer)+'</b><span class="incoming-type">'+(o.type==='delivery'?'Delivery':'En el local · '+escapeHtml(o.registerName||'Caja'))+'</span><small>'+new Date(o.createdAt).toLocaleTimeString('es-AR',{hour:'2-digit',minute:'2-digit'})+' · '+o.lines.length+' productos · '+money(o.total)+'</small>'+ (o.type==='delivery'?'<small>'+escapeHtml(o.phone)+' · '+escapeHtml(o.address)+'</small>':'')+'</div><details><summary>Ver pedido</summary>'+o.lines.map(l=>'<div>'+escapeHtml(l.qty)+' × '+escapeHtml(l.name)+' · '+money(l.subtotal)+'</div>').join('')+(o.notes?'<p class="muted">'+escapeHtml(o.notes)+'</p>':'')+'</details><button type="button" class="primary" data-load-customer-order="'+escapeHtml(o.id)+'" '+(customerOrderByMode[mode]===o.id?'disabled':'')+'>'+(customerOrderByMode[mode]===o.id?'Pedido cargado':'Cargar y agregar productos')+'</button></article>').join('')+'</div>':'';}
 function renderCustomerRail(id,list){const section=$(id+'Section'),rail=$(id);if(!section||!rail)return;section.hidden=!list.length;rail.innerHTML=list.map(customerProductCard).join('');}
 function publicCards() {
-  const list = products.filter(p=>matches(p,query)&&(!category||p.category===category));
-  $('publicCount').textContent = 'Mostrando '+Math.min(publicLimit,list.length)+' de '+list.length+' productos';
-  $('publicCards').innerHTML = list.slice(0,publicLimit).map(customerProductCard).join('') || '<p class="empty">No encontramos productos.</p>';
+  const list = products.filter(p=>matches(p,query)&&(!onlyOffers||(p.offerPrice&&p.offerPrice<p.price))&&(!category||p.category===category));
+  $('publicCards').innerHTML = list.slice(0,publicLimit).map(customerProductCard).join('') || '<p class="empty">'+(onlyOffers?'No hay productos en oferta en este momento.':'No encontramos productos.')+'</p>';
   $('publicMore').classList.toggle('hidden',list.length<=publicLimit);
 }
 function registerSelectMarkup(id,value,label='Caja') {
