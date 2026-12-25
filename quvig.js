@@ -1210,8 +1210,10 @@ document.addEventListener('click',e=>{
       cashierSession=null;localStorage.removeItem('quvig-cashier-session');mode='cajero';location.hash='cajero';renderCashierLoginForm();
     });return;
   }
+  if(b.hasAttribute('data-open-cart')){updateCustomerCart();if($('cartQuickSearch'))$('cartQuickSearch').value='';renderCartQuickResults();$('customerCartDialog').showModal();return;}
+  if(b.dataset.cartQuickAdd){addCustomerProduct(b.dataset.cartQuickAdd);return;}
   if(b.dataset.customerAdd){addCustomerProduct(b.dataset.customerAdd);return;}
-  if(b.dataset.customerSubmit){openCustomerOrder(b.dataset.customerSubmit);return;}
+  if(b.dataset.customerSubmit){$('customerCartDialog')?.close();openCustomerOrder(b.dataset.customerSubmit);return;}
   if(b.hasAttribute('data-customer-clear')){customerCart.clear();saveCustomerCart();updateCustomerCart();return;}
   if(b.dataset.customerRemove){customerCart.delete(b.dataset.customerRemove);saveCustomerCart();updateCustomerCart();return;}
   if(b.dataset.customerStep){const id=b.dataset.id,p=products.find(x=>x.id===id);if(!p)return;const old=customerCart.get(id)||0,step=p.weighted?.1:1,next=Math.round((old+Number(b.dataset.customerStep)*step)*1000)/1000;if(next<=0)customerCart.delete(id);else if(p.stock===null||next<=p.stock)customerCart.set(id,next);else{toast('Stock insuficiente.');return;}saveCustomerCart();updateCustomerCart();return;}
@@ -1309,19 +1311,19 @@ setInterval(async()=>{
   }catch{}
 },10000);
 function applyZoom(level) {
-  const next=['normal','lg','xl'].includes(level)?level:'normal';
+  const next=['normal','lg','xl','3x'].includes(level)?level:'normal';
   if(next==='normal') delete document.documentElement.dataset.zoom;
   else document.documentElement.dataset.zoom=next;
   localStorage.setItem('quvig-zoom',next);
   const btn=$('zoomToggle');
   if(btn){
     btn.dataset.level=next;
-    btn.textContent=next==='normal'?'🔍 Zoom':next==='lg'?'🔍 Zoom +':'🔍 Zoom ++';
+    btn.textContent={normal:'🔍 Zoom',lg:'🔍 1.5x',xl:'🔍 2x','3x':'🔍 3x'}[next];
   }
 }
 $('zoomToggle')?.addEventListener('click',()=>{
   const cur=document.documentElement.dataset.zoom||'normal';
-  applyZoom(cur==='normal'?'lg':cur==='lg'?'xl':'normal');
+  applyZoom(cur==='normal'?'lg':cur==='lg'?'xl':cur==='xl'?'3x':'normal');
 });
 applyZoom(localStorage.getItem('quvig-zoom')||'normal');
 
