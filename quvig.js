@@ -237,7 +237,18 @@ function updateCustomerCart(){
   const lines=[...customerCart].map(([id,qty])=>{const p=products.find(x=>x.id===id);if(!p)return '';const weighted=isWeighted(p),price=priceOf(p),amount=Math.round(price*qty*100)/100;return '<article class="customer-cart-line"><div><b>'+escapeHtml(p.name)+'</b><small>'+ (weighted?Math.round(qty*1000).toLocaleString('es-AR')+' g · '+money(price)+'/kg':money(price)+'/unidad')+'</small></div><strong>'+money(amount)+'</strong><div class="customer-cart-actions"><div class="customer-stepper"><button type="button" data-customer-step="-1" data-id="'+escapeHtml(id)+'" aria-label="Quitar una cantidad">−</button><span>'+(weighted?Math.round(qty*1000)+' g':qty)+'</span><button type="button" data-customer-step="1" data-id="'+escapeHtml(id)+'" aria-label="Agregar una cantidad">+</button></div><button type="button" class="customer-remove" data-customer-remove="'+escapeHtml(id)+'">Quitar</button></div></article>';}).join('');
   if(modalBody) modalBody.innerHTML=itemCount?lines:'<p class="empty">Tu carrito está vacío.</p>';
   if(modalFooter){
-    modalFooter.innerHTML=itemCount?'<div class="customer-cart-footer"><div class="customer-cart-total"><span>Total estimado</span><b>'+money(total)+'</b></div><div class="customer-cart-buttons"><button type="button" data-customer-clear>Vaciar</button><button type="button" class="primary" data-customer-submit="delivery">Pedir para delivery</button>'+(customerRegisterId?'<button type="button" class="primary" data-customer-submit="local">Enviar a '+escapeHtml(registers.find(r=>r.id===customerRegisterId)?.name||'esta caja')+'</button>':'')+'</div>'+(customerRegisterId?'':'<p class="muted">Para enviar un pedido desde el local, escaneá el QR que muestra el cajero.</p>')+'</div>':'';
+    const prof=savedCustomerProfile();
+    const isFiado=(prof.payment||'Contado')==='Fiado';
+    modalFooter.innerHTML=itemCount?'<div class="customer-cart-footer"><div class="customer-cart-total"><span>Total estimado</span><b>'+money(total)+'</b></div>'+
+      '<div class="cart-payment-box"><span>¿Cómo lo pagás?</span><div class="cart-payment-options">'+
+      '<button type="button" class="cart-pay-opt '+(isFiado?'':'active')+'" data-cart-pay="Contado">Contado / Transf.</button>'+
+      '<button type="button" class="cart-pay-opt '+(isFiado?'active':'')+'" data-cart-pay="Fiado">Anotar en libreta (Fiado)</button>'+
+      '</div>'+(isFiado?'<label>Tu DNI para anotar en libreta<input id="cartDniInput" inputmode="numeric" maxlength="12" placeholder="Sin puntos, ej. 30123456" value="'+escapeHtml(prof.dni||'')+'"></label><span class="cart-fiado-note">Se anota en tu libreta y se actualiza al precio vigente del día que vengas a pagar.</span>':'')+'</div>'+
+      '<div class="customer-cart-buttons"><button type="button" data-customer-clear>Vaciar</button><button type="button" class="primary" data-customer-submit="delivery">Pedir para delivery</button>'+(customerRegisterId?'<button type="button" class="primary" data-customer-submit="local">Enviar a '+escapeHtml(registers.find(r=>r.id===customerRegisterId)?.name||'esta caja')+'</button>':'')+'</div>'+(customerRegisterId?'':'<p class="muted">Para enviar un pedido desde el local, escaneá el QR que muestra el cajero.</p>')+'</div>':'';
+    $('cartDniInput')?.addEventListener('input',e=>{
+      const p=savedCustomerProfile(); p.dni=e.target.value.replace(/\D+/g,'');
+      localStorage.setItem('quvig-customer-profile',JSON.stringify(p));
+    });
   }
   if(!itemCount&&$('customerCartDialog')?.open) $('customerCartDialog').close();
 }
@@ -1068,7 +1079,7 @@ async function startCamera(target) {
   }
 }
 const voiceNumbers={un:1,una:1,uno:1,unca:1,dos:2,tres:3,cuatro:4,cinco:5,seis:6,siete:7,ocho:8,nueve:9,diez:10,doce:12};
-const voiceNoise=new Set(['sabes','que','quiero','quisiera','queria','busco','buscar','buscame','dame','daria','favor','por','me','das','de','del','la','el','los','las','pero','sea','que','con','para','tenes','tienes','hay','necesito','necesitaria','producto','productos','poneme','pone','agrega','agregame','manda','mandame','llevar','llevo','algo','asi','como','tipo','bien','enviar','pedido','listo']);
+const voiceNoise=new Set(['sabes','que','quiero','quisiera','queria','busco','buscar','buscame','dame','daria','favor','por','me','das','de','del','la','el','los','las','pero','sea','que','con','para','tenes','tienes','hay','necesito','necesitaria','producto','productos','poneme','pone','agrega','agregame','manda','mandame','llevar','llevo','algo','asi','como','tipo','bien','enviar','envio','envia','mandar','pedido','listo','tambien','aparte','ademas','despues','luego']);
 function fuzzyTokenMatch(a,b){
   if(a===b)return true;
   if(a.length>=4&&b.length>=4&&(a.includes(b)||b.includes(a)))return true;
@@ -1078,6 +1089,29 @@ function fuzzyTokenMatch(a,b){
     if(diff+Math.abs(a.length-b.length)<=3)return true;
   }
   return false;
+}
+function splitVoiceClauses(text){
+  const primary=text.split(/(?:[,;.]|\b(?:tambien|aparte|ademas|despues|luego)\b|\by\b(?!(?:\s*(?:medio|media|cuarto))\b))/).map(s=>s.trim()).filter(Boolean);
+  const clauses=[];
+  const qtyWords=new Set(['un','una','uno','unca','dos','tres','cuatro','cinco','seis','siete','ocho','nueve','diez','doce','medio','cuarto']);
+  const intentWords=new Set(['quiero','dame','poneme','pone','agrega','agregame','mandame','necesito','llevo']);
+  for(const chunk of primary){
+    const words=chunk.split(/\s+/).filter(Boolean);
+    let cur=[];
+    for(let i=0;i<words.length;i++){
+      const w=words[i], prev=words[i-1]||'', next=words[i+1]||'';
+      const isSizeNum=(/^\d+(?:[.,]\d+)?$/.test(w)||qtyWords.has(w))&&(/^(l|lt|lts|litro|litros|ml|cc|g|gr|gramo|gramos|kg|kilo|kilos)$/.test(next)&&prev==='de');
+      const isQtyStart=(qtyWords.has(w)||(/^\d+$/.test(w)&&Number(w)<=50))&&!isSizeNum&&prev!=='de'&&prev!=='y';
+      const isIntentStart=intentWords.has(w);
+      if((isQtyStart||isIntentStart)&&cur.some(t=>!voiceNoise.has(t)&&!qtyWords.has(t)&&!/^\d+$/.test(t))){
+        clauses.push(cur.join(' '));
+        cur=[];
+      }
+      cur.push(w);
+    }
+    if(cur.length) clauses.push(cur.join(' '));
+  }
+  return clauses;
 }
 function parseVoiceSegment(segment){
   let text=norm(segment).replace(/(\d+)\s*(litro|litros|lt|lts|l)\b/g,'$1l').replace(/(\d+)\s*(kilo|kilos|kg)\b/g,'$1kg').replace(/(\d+)\s*(gramo|gramos|gr|g)\b/g,'$1g').replace(/(\d+)\s*(ml|cc)\b/g,'$1ml');
@@ -1111,14 +1145,14 @@ function parseVoiceSegment(segment){
     if(matchedTokens===tokens.length)score+=8;
     if(score>bestScore){bestScore=score;best=p;}
   }
-  if(!best||bestScore<12)return null;
+  if(!best||bestScore<10)return null;
   const finalQty=isWeighted(best)?(massKg>0?massKg:qty):qty;
   return {product:best,qty:Math.round(finalQty*1000)/1000};
 }
 function parseVoiceOrder(transcript){
-  const cleaned=norm(transcript).replace(/\b(enviar|envia|mandar)\s*(pedido|ahora)?\b/g,' ').trim();
+  const cleaned=norm(transcript).replace(/\b(enviar|envio|envia|mandar)\s*(pedido|ahora)?\b/g,' ').trim();
   if(!cleaned)return [];
-  const parts=cleaned.split(/(?:,|;|\by\b(?!(?:\s*(?:medio|media|cuarto))\b))/).map(s=>s.trim()).filter(Boolean);
+  const parts=splitVoiceClauses(cleaned);
   const items=[];
   for(const part of parts){
     const hit=parseVoiceSegment(part);
@@ -1132,9 +1166,7 @@ function voiceSearch() {
   if(voiceRecognition){voiceRecognition.stop();return;}
   const Speech=window.SpeechRecognition||window.webkitSpeechRecognition;
   if(!Speech){status('Este navegador no ofrece reconocimiento de voz. Podés usar el micrófono del teclado en Búsqueda manual.');return;}
-  const r=new Speech(); r.lang='es-AR'; r.interimResults=true; r.continuous=true; r.maxAlternatives=3;
-  voiceRecognition=r;
-  let silenceTimer=null, addedByVoice=0, manuallyStopped=false;
+  let silenceTimer=null, addedByVoice=0, shouldKeepListening=true, lastTranscriptAt=Date.now();
   const clearSearchBox=()=>{
     query='';
     if($('publicSearch')){$('publicSearch').value='';publicCards();}
@@ -1142,11 +1174,11 @@ function voiceSearch() {
   };
   const finishAndSend=()=>{
     clearTimeout(silenceTimer); silenceTimer=null;
-    manuallyStopped=true;
-    try{r.stop();}catch{}
+    shouldKeepListening=false;
+    try{voiceRecognition?.stop();}catch{}
     clearSearchBox();
     if(mode==='catalogo'&&customerCart.size){
-      status('Pedido listo. Enviando…');
+      status('Pedido listo ('+customerCart.size+' productos). Enviando…');
       submitOrOpenCustomerOrder();
     }else if(saleModes.includes(mode)&&carts[mode].size){
       status('Productos agregados al pedido.');
@@ -1160,72 +1192,85 @@ function voiceSearch() {
       silenceTimer=setTimeout(finishAndSend,3000);
     }
   };
-  r.onstart=()=>{status('Escuchando… Pedí tus productos y decí «enviar» o esperá 3 s.'); if(button) button.textContent='Detener voz';};
-  r.onresult=e=>{
-    let finalChunk='', interimChunk='';
-    for(let i=e.resultIndex;i<e.results.length;i++){
-      const text=e.results[i][0]?.transcript||'';
-      if(e.results[i].isFinal) finalChunk+=' '+text;
-      else interimChunk+=' '+text;
-    }
-    const checkText=norm(finalChunk||interimChunk);
-    if(/\benviar\b/.test(checkText)){
-      if(finalChunk.trim()){
-        const parsed=parseVoiceOrder(finalChunk);
-        for(const {product,qty} of parsed){
-          if(mode==='catalogo'){customerCart.set(product.id,Math.round(((customerCart.get(product.id)||0)+qty)*1000)/1000);saveCustomerCart();updateCustomerCart();addedByVoice++;}
-          else if(saleModes.includes(mode)){carts[mode].set(product.id,Math.round(((carts[mode].get(product.id)||0)+qty)*1000)/1000);cartLines();addedByVoice++;}
-        }
-      }
-      finishAndSend();
-      return;
-    }
-    if(interimChunk.trim()){
-      clearTimeout(silenceTimer);
-      status('Escuchando: «'+interimChunk.trim()+'»');
-    }
-    if(finalChunk.trim()){
-      const parsed=parseVoiceOrder(finalChunk);
-      if(parsed.length){
-        const labels=[];
-        for(const {product,qty} of parsed){
-          if(mode==='catalogo'){
-            const next=Math.round(((customerCart.get(product.id)||0)+qty)*1000)/1000;
-            if(product.stock===null||next<=product.stock){customerCart.set(product.id,next);saveCustomerCart();updateCustomerCart();addedByVoice++;labels.push(qty+' × '+product.name);}
-          }else if(saleModes.includes(mode)){
-            const next=Math.round(((carts[mode].get(product.id)||0)+qty)*1000)/1000;
-            if(product.stock===null||next<=product.stock){carts[mode].set(product.id,next);cartLines();addedByVoice++;labels.push(qty+' × '+product.name);}
-          }
-        }
-        clearSearchBox();
-        status('Agregado: '+labels.join(', ')+' · Podés seguir o esperar 3 s para enviar.');
-        toast('Agregado: '+labels.join(', '));
-        resetSilenceTimer();
-      }else{
-        status('No encontré «'+finalChunk.trim()+'». Probá nombrando el producto.');
-        resetSilenceTimer();
+  const addParsedItems=parsed=>{
+    const labels=[];
+    for(const {product,qty} of parsed){
+      if(mode==='catalogo'){
+        const next=Math.round(((customerCart.get(product.id)||0)+qty)*1000)/1000;
+        if(product.stock===null||next<=product.stock){customerCart.set(product.id,next);saveCustomerCart();updateCustomerCart();addedByVoice++;labels.push((isWeighted(product)?Math.round(qty*1000)+' g':qty+' ×')+' '+product.name);}
+      }else if(saleModes.includes(mode)){
+        const next=Math.round(((carts[mode].get(product.id)||0)+qty)*1000)/1000;
+        if(product.stock===null||next<=product.stock){carts[mode].set(product.id,next);cartLines();addedByVoice++;labels.push((isWeighted(product)?Math.round(qty*1000)+' g':qty+' ×')+' '+product.name);}
       }
     }
+    return labels;
   };
-  r.onerror=e=>{
-    clearTimeout(silenceTimer);
-    const errors={
-      'not-allowed':'El micrófono no tiene permiso. Revisá el permiso del sitio y del teléfono.',
-      'service-not-allowed':'El servicio de voz no está disponible en este navegador.',
-      'audio-capture':'No se encontró un micrófono disponible.',
-      'no-speech':'No se detectó voz. Tocá Voz para intentarlo otra vez.',
-      'network':'El servicio de voz no pudo conectarse.'
+  const startRecognizer=()=>{
+    const r=new Speech(); r.lang='es-AR'; r.interimResults=true; r.continuous=true; r.maxAlternatives=3;
+    voiceRecognition=r;
+    r.onstart=()=>{
+      const totalItems=mode==='catalogo'?customerCart.size:(carts[mode]?.size||0);
+      status(totalItems?'Escuchando ('+totalItems+' en lista)… Seguí pidiendo o decí «envío».':'Escuchando… Pedí todos los productos y decí «envío» o esperá 3 s.');
+      if(button) button.textContent='Detener voz';
     };
-    if(e.error==='aborted')return;
-    status((!window.isSecureContext?'Para usar voz desde el celular, abrí QUVIG mediante HTTPS. ': '')+(errors[e.error]||'No se pudo iniciar el reconocimiento de voz.'));
+    r.onresult=e=>{
+      lastTranscriptAt=Date.now();
+      let finalChunk='', interimChunk='';
+      for(let i=e.resultIndex;i<e.results.length;i++){
+        const text=e.results[i][0]?.transcript||'';
+        if(e.results[i].isFinal) finalChunk+=' '+text;
+        else interimChunk+=' '+text;
+      }
+      const checkText=norm(finalChunk||interimChunk);
+      if(/\b(enviar|envio|envia)\b/.test(checkText)){
+        if(finalChunk.trim()) addParsedItems(parseVoiceOrder(finalChunk));
+        finishAndSend();
+        return;
+      }
+      if(interimChunk.trim()){
+        clearTimeout(silenceTimer);
+        status('Escuchando: «'+interimChunk.trim()+'»');
+      }
+      if(finalChunk.trim()){
+        const labels=addParsedItems(parseVoiceOrder(finalChunk));
+        clearSearchBox();
+        if(labels.length){
+          const totalItems=mode==='catalogo'?customerCart.size:(carts[mode]?.size||0);
+          status('Agregado: '+labels.join(', ')+' · Total en lista: '+totalItems+' · Seguí o esperá 3 s.');
+          toast('Agregado: '+labels.join(', '));
+        }else{
+          status('No encontré «'+finalChunk.trim()+'». Seguí nombrando productos.');
+        }
+        resetSilenceTimer();
+      }
+    };
+    r.onerror=e=>{
+      if(e.error==='aborted')return;
+      if(e.error==='no-speech'&&shouldKeepListening){
+        if(addedByVoice>0&&Date.now()-lastTranscriptAt>=3000){finishAndSend();}
+        return;
+      }
+      clearTimeout(silenceTimer); shouldKeepListening=false;
+      const errors={
+        'not-allowed':'El micrófono no tiene permiso. Revisá el permiso del sitio y del teléfono.',
+        'service-not-allowed':'El servicio de voz no está disponible en este navegador.',
+        'audio-capture':'No se encontró un micrófono disponible.',
+        'no-speech':'No se detectó voz. Tocá Voz para intentarlo otra vez.',
+        'network':'El servicio de voz no pudo conectarse.'
+      };
+      status((!window.isSecureContext?'Para usar voz desde el celular, abrí QUVIG mediante HTTPS. ': '')+(errors[e.error]||'No se pudo iniciar el reconocimiento de voz.'));
+    };
+    r.onend=()=>{
+      if(shouldKeepListening&&Date.now()-lastTranscriptAt<3000){
+        try{startRecognizer();return;}catch{}
+      }
+      clearTimeout(silenceTimer);
+      if(voiceRecognition===r) voiceRecognition=null;
+      if(button) button.textContent='🎙 Voz';
+    };
+    try{r.start();status('Solicitando acceso al micrófono…');}catch{voiceRecognition=null;shouldKeepListening=false;status('No se pudo iniciar el dictado.');}
   };
-  r.onend=()=>{
-    clearTimeout(silenceTimer);
-    if(voiceRecognition===r) voiceRecognition=null;
-    if(button) button.textContent='🎙 Voz';
-    if(!manuallyStopped&&addedByVoice>0){clearSearchBox();}
-  };
-  try{r.start();status('Solicitando acceso al micrófono…');}catch{voiceRecognition=null;status('No se pudo iniciar el dictado.');}
+  startRecognizer();
 }
 document.addEventListener('click',e=>{
   const b=e.target.closest('button, a'); if(!b)return;
@@ -1233,6 +1278,11 @@ document.addEventListener('click',e=>{
     b.disabled=true;api('cashiers/logout',{}).then(()=>toast('Turno cerrado.')).catch(err=>toast(err.message)).finally(()=>{
       cashierSession=null;localStorage.removeItem('quvig-cashier-session');mode='cajero';location.hash='cajero';renderCashierLoginForm();
     });return;
+  }
+  if(b.dataset.cartPay){
+    const p=savedCustomerProfile(); p.payment=b.dataset.cartPay;
+    localStorage.setItem('quvig-customer-profile',JSON.stringify(p));
+    updateCustomerCart(); return;
   }
   if(b.hasAttribute('data-open-cart')){updateCustomerCart();if($('cartQuickSearch'))$('cartQuickSearch').value='';renderCartQuickResults();$('customerCartDialog').showModal();return;}
   if(b.dataset.cartQuickAdd){addCustomerProduct(b.dataset.cartQuickAdd);return;}
