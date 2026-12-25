@@ -355,6 +355,15 @@ html[data-zoom="3x"] .customer-carousel>.customer-product{flex:0 0 85%}
 .delivery-badge.status-en-camino{background:#e7f3ff;color:#0b5cab}
 .delivery-badge.status-entregado{background:#e6f6ed;color:#0b6b43}
 .delivery-controls{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));align-items:end;gap:8px;padding-top:8px;border-top:1px solid var(--line)}
+.customer-search-wrap{position:relative}
+.public-suggestions{margin-top:6px;border:1.5px solid #9eb8b2;border-radius:12px;background:#fff;color:var(--ink);box-shadow:0 10px 24px #092d2738;overflow:hidden;max-height:260px;overflow-y:auto}
+.public-sugg-row{display:grid;grid-template-columns:36px minmax(0,1fr) auto;align-items:center;gap:8px;padding:8px 10px;border-bottom:1px solid #e7efec}
+.public-sugg-row:nth-child(even){background:#f2f8f6}
+.public-sugg-row img{width:36px;height:36px;object-fit:contain;border-radius:6px;background:#eaf2ef}
+.public-sugg-row b{display:block;font-size:13.5px;color:#0b191d;line-height:1.2}
+.public-sugg-row small{font-size:12px;color:#273f46;font-weight:650}
+.public-sugg-row button{padding:6px 10px;font-size:12px}
+.public-sugg-empty{padding:10px 12px;font-size:13px;color:var(--muted)}
 @media print{
  body>*:not(#creditQrDialog){display:none!important}
  #creditQrDialog{border:0;box-shadow:none;width:100%;max-width:none}

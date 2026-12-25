@@ -75,8 +75,8 @@ function matches(p, text) {
   const hay=norm([p.name,p.brand,p.size,p.category,p.barcode,p.id].join(' '));
   if(hay.includes(q))return true;
   const ignored=new Set(['quiero','quisiera','queria','busco','buscar','buscame','dame','daria','favor','por','me','das','de','del','la','el','los','las','un','una','unos','unas','con','para','que','tenes','tienes','hay','necesito','necesitaria','producto','productos','litro','litros','kilo','kilos','gramos','gramo']);
-  const words=q.split(/\s+/).filter(w=>w.length>1&&!ignored.has(w));
-  return words.length>0&&(words.every(w=>hay.includes(w))||words.some(w=>w.length>=3&&hay.includes(w)));
+  const words=q.split(/\s+/).filter(w=>w.length>=2&&!ignored.has(w));
+  return words.length>0&&words.every(w=>hay.includes(w));
 }
 const defaultCategories = ['Almacén', 'Bebidas', 'Artículos de limpieza', 'Verdulería', 'Helados', 'Lácteos', 'Panadería', 'Carnicería', 'Fiambres y quesos', 'Golosinas y kiosco', 'Perfumería e higiene', 'Congelados', 'A granel', 'Otros'];
 function allCategories() {
@@ -183,13 +183,13 @@ function renderPublic() {
     ? popularIds.map(id=>products.find(p=>p.id===id)).filter(Boolean)
     : products.slice(0,12)).slice(0,12);
   const offersList=products.filter(p=>p.offerPrice&&p.offerPrice<p.price);
-  $('app').innerHTML = '<section class="customer-hero"><div class="customer-copy"><div class="customer-location"><i></i>Nogoyá · Entre Ríos</div><h1>Decilo, compralo, <span>tenelo...</span></h1><p>Armá tu lista del súper con tu voz o escribiendo. Elegí cada producto a tu ritmo.</p><label class="customer-search"><span aria-hidden="true">⌕</span><input id="publicSearch" placeholder="¿Qué estás buscando?" value="'+escapeHtml(query)+'" aria-label="Buscar productos"><button id="heroSearch" type="button" aria-label="Buscar">Buscar</button></label><div class="customer-tools"><button type="button" data-public-camera>'+cameraIcon+'<span>Scanner</span></button><button type="button" data-voice>🎙 <span>Voz</span></button><span id="voiceStatus" role="status" aria-live="polite"></span></div></div><img class="customer-art" src="/hero-market.svg" alt=""></section>'+
+  $('app').innerHTML = '<section class="customer-hero"><div class="customer-copy"><div class="customer-location"><i></i>Nogoyá · Entre Ríos</div><h1>Decilo, compralo, <span>tenelo...</span></h1><p>Armá tu lista del súper con tu voz o escribiendo. Elegí cada producto a tu ritmo.</p><div class="customer-search-wrap"><label class="customer-search"><span aria-hidden="true">⌕</span><input id="publicSearch" placeholder="¿Qué estás buscando?" value="'+escapeHtml(query)+'" aria-label="Buscar productos" autocomplete="off"><button id="heroSearch" type="button" aria-label="Buscar">Buscar</button></label><div id="publicQuickSuggestions" class="public-suggestions" hidden></div></div><div class="customer-tools"><button type="button" data-public-camera>'+cameraIcon+'<span>Scanner</span></button><button type="button" data-voice>🎙 <span>Voz</span></button><span id="voiceStatus" role="status" aria-live="polite"></span></div></div><img class="customer-art" src="/hero-market.svg" alt=""></section>'+
     '<div id="customerCartHolder"></div>'+
     '<div class="customer-offer-cta"><button type="button" id="toggleOffersBtn" class="offer-cta-btn '+(onlyOffers?'active':'')+'" aria-expanded="'+String(onlyOffers)+'">🏷️ Ofertas</button></div>'+
     (onlyOffers?'<section class="customer-section customer-offers-box" id="customerOffersBox"><div class="cards">'+(offersList.length?offersList.map(customerProductCard).join(''):'<p class="empty">No hay productos en oferta en este momento.</p>')+'</div></section>':'')+
     customerRailMarkup('customerPopular','Los más vendidos','Favoritos del local')+
     '<section class="customer-section customer-catalog"><div class="customer-section-head"><div><span class="customer-kicker">Catálogo completo</span><h2 id="customerResultsTitle">'+(category?escapeHtml(category):'Todos los productos')+'</h2></div></div><div class="customer-departments customer-departments-inline"><button class="customer-department '+(!category?'selected':'')+'" data-public-category=""><span class="department-icon">'+departmentIcon('')+'</span><span>Todos</span><b>›</b></button>'+categories.map(c=>'<button class="customer-department '+(category===c?'selected':'')+'" data-public-category="'+escapeHtml(c)+'"><span class="department-icon">'+departmentIcon(c)+'</span><span>'+escapeHtml(c)+'</span><b>›</b></button>').join('')+'</div><div id="publicCards" class="cards"></div><button id="publicMore" class="customer-more hidden" type="button">Mostrar más productos</button></section>';
-  const input=$('publicSearch'); input.addEventListener('input',e=>{query=e.target.value; publicLimit=24; publicCards();});
+  const input=$('publicSearch'); input.addEventListener('input',e=>{query=e.target.value; publicLimit=24; publicCards(); renderPublicSuggestions();});
   $('heroSearch').addEventListener('click',()=>{$('customerResultsTitle').scrollIntoView({behavior:'smooth',block:'start'});input.focus();});
   document.querySelector('[data-public-camera]').addEventListener('click',()=>startCamera('public'));
   $('toggleOffersBtn').addEventListener('click',()=>{onlyOffers=!onlyOffers; renderPublic();});
@@ -297,10 +297,21 @@ $('customerOrderForm').addEventListener('submit',async e=>{e.preventDefault();co
 async function loadCustomerOrder(id){if(!saleModes.includes(mode))return;if(customerOrderByMode[mode]&&customerOrderByMode[mode]!==id){toast('Terminá o vaciá el pedido actual antes de cargar otro pedido de cliente.');return;}const card=orders.find(o=>o.id===id);if(!card)return;const button=document.querySelector('[data-load-customer-order="'+CSS.escape(id)+'"]');if(button)button.disabled=true;try{const order=await api('orders/'+id+'/take',{operator:operators[mode],registerId:selectedRegisterId});for(const line of order.lines){const p=products.find(x=>x.id===line.id);if(p)carts[mode].set(p.id,(carts[mode].get(p.id)||0)+line.qty);}customerOrderByMode[mode]=order.id;if(['Efectivo','Transferencia','Fiado'].includes(order.payment)){payment=order.payment;selectedCreditCustomerId=order.payment==='Fiado'?(order.creditCustomerId||''):'';}orders=orders.map(o=>o.id===order.id?order:o);query='';render();toast('Pedido de '+order.customer+' cargado'+(order.payment==='Fiado'?' (Libreta / Fiado)':order.payment==='Transferencia'?' (Transferencia)':'')+'. Podés agregar más productos antes de cobrar.');}catch(e){toast(e.message);if(button)button.disabled=false;}}
 function renderIncomingOrders(){const box=$('incomingOrders');if(!box||!saleModes.includes(mode))return;const operator=operators[mode];const list=orders.filter(o=>{if(o.status==='taken'&&o.assignedOperator!==operator)return false;if(o.registerId&&o.registerId!==selectedRegisterId)return false;return o.status==='pending'||o.status==='taken';});box.hidden=!list.length;box.innerHTML=list.length?'<div class="incoming-head"><div><span class="customer-kicker">Pedidos de clientes</span><h2>Pedidos para preparar</h2></div><span>'+list.length+' en espera</span></div><div class="incoming-list">'+list.map(o=>'<article class="incoming-order"><div><b>'+escapeHtml(o.customer)+'</b><span class="incoming-type">'+(o.type==='delivery'?'Delivery':'En el local · '+escapeHtml(o.registerName||'Caja'))+'</span><small>'+new Date(o.createdAt).toLocaleTimeString('es-AR',{hour:'2-digit',minute:'2-digit'})+' · '+o.lines.length+' productos · '+money(o.total)+'</small>'+ (o.type==='delivery'?'<small>'+escapeHtml(o.phone)+' · '+escapeHtml(o.address)+'</small>':'')+'</div><details><summary>Ver pedido</summary>'+o.lines.map(l=>'<div>'+escapeHtml(l.qty)+' × '+escapeHtml(l.name)+' · '+money(l.subtotal)+'</div>').join('')+(o.notes?'<p class="muted">'+escapeHtml(o.notes)+'</p>':'')+'</details><button type="button" class="primary" data-load-customer-order="'+escapeHtml(o.id)+'" '+(customerOrderByMode[mode]===o.id?'disabled':'')+'>'+(customerOrderByMode[mode]===o.id?'Pedido cargado':'Cargar y agregar productos')+'</button></article>').join('')+'</div>':'';}
 function renderCustomerRail(id,list){const section=$(id+'Section'),rail=$(id);if(!section||!rail)return;section.hidden=!list.length;rail.innerHTML=list.map(customerProductCard).join('');}
+function renderPublicSuggestions() {
+  const box=$('publicQuickSuggestions');
+  if(!box)return;
+  const q=norm(query);
+  if(q.length<2){box.hidden=true;box.innerHTML='';return;}
+  const list=products.filter(p=>matches(p,q)).slice(0,7);
+  if(!list.length){box.hidden=false;box.innerHTML='<div class="public-sugg-empty">Sin coincidencias para «'+escapeHtml(query)+'»</div>';return;}
+  box.hidden=false;
+  box.innerHTML=list.map(p=>'<div class="public-sugg-row"><img src="'+escapeHtml(p.photo||defaultPhotoFor(p))+'" alt=""><div><b>'+escapeHtml(p.name)+'</b><small>'+(p.brand?escapeHtml(p.brand)+' · ':'')+money(priceOf(p))+(isWeighted(p)?'/kg':'')+'</small></div><button type="button" class="primary" data-customer-add="'+escapeHtml(p.id)+'">+ Agregar</button></div>').join('');
+}
 function publicCards() {
   const list = products.filter(p=>matches(p,query)&&(!category||p.category===category));
   $('publicCards').innerHTML = list.slice(0,publicLimit).map(customerProductCard).join('') || '<p class="empty">No encontramos productos.</p>';
   $('publicMore').classList.toggle('hidden',list.length<=publicLimit);
+  renderPublicSuggestions();
 }
 function registerSelectMarkup(id,value,label='Caja') {
   return '<label class="register-select operator-register">'+escapeHtml(label)+'<select id="'+id+'">'+
@@ -1144,12 +1155,16 @@ function parseVoiceSegment(segment){
   let text=norm(segment).replace(/(\d+)\s*(litro|litros|lt|lts|l)\b/g,'$1l').replace(/(\d+)\s*(kilo|kilos|kg)\b/g,'$1kg').replace(/(\d+)\s*(gramo|gramos|gr|g)\b/g,'$1g').replace(/(\d+)\s*(ml|cc)\b/g,'$1ml');
   text=text.replace(/\bde\s+medio\b/g,'500ml').replace(/\bmedio\s+litro\b/g,'500ml');
   const rawTokens=text.split(/\s+/).filter(Boolean);
-  let qty=1, massKg=0;
+  let qty=1, massKg=0, qtyPicked=false;
   for(let i=0;i<rawTokens.length;i++){
     const t=rawTokens[i], prev=rawTokens[i-1]||'', next=rawTokens[i+1]||'';
-    const isSizeToken = prev==='de' || /^(l|lt|lts|litro|litros|ml|cc|g|gr|kg|kilo|kilos)$/.test(next);
-    if(!isSizeToken && voiceNumbers[t]){qty=voiceNumbers[t];continue;}
-    if(!isSizeToken && /^\d+$/.test(t)&&Number(t)>0&&Number(t)<=24){qty=Number(t);continue;}
+    const isSizeToken = prev==='de' || prev==='x' || /^(l|lt|lts|litro|litros|ml|cc|g|gr|kg|kilo|kilos)$/.test(next);
+    if(!qtyPicked && !isSizeToken && voiceNumbers[t]){qty=voiceNumbers[t];qtyPicked=true;continue;}
+    if(!qtyPicked && !isSizeToken && /^\d+$/.test(t)){
+      const n=Number(t);
+      if(n>=1 && n<=20 && i<=2){qty=n;qtyPicked=true;}
+      continue;
+    }
     const g=t.match(/^(\d+)g$/); if(g){massKg=Number(g[1])/1000;continue;}
     const k=t.match(/^(\d+(?:[.,]\d+)?)kg$/); if(k){massKg=Number(k[1].replace(',','.'));continue;}
     if(t==='medio'&&rawTokens[i+1]==='kilo'){massKg=0.5;}
@@ -1175,7 +1190,7 @@ function parseVoiceSegment(segment){
     if(score>bestScore){bestScore=score;best=p;}
   }
   if(!best||bestScore<10)return null;
-  const finalQty=isWeighted(best)?(massKg>0?massKg:qty):Math.max(1,Math.min(24,Math.round(qty)));
+  const finalQty=isWeighted(best)?(massKg>0?massKg:qty):Math.max(1,Math.min(20,Math.round(qty)));
   return {product:best,qty:Math.round(finalQty*1000)/1000};
 }
 function parseVoiceOrder(transcript){
@@ -1192,33 +1207,33 @@ function parseVoiceOrder(transcript){
 function voiceSearch() {
   const status=message=>{if($('voiceStatus')) $('voiceStatus').textContent=message;};
   const button=document.querySelector('[data-voice]');
-  if(voiceRecognition){voiceRecognition.stop();return;}
+  if(voiceRecognition){
+    voiceRecognition._manualStop=true;
+    voiceRecognition.stop();
+    return;
+  }
   const Speech=window.SpeechRecognition||window.webkitSpeechRecognition;
   if(!Speech){status('Este navegador no ofrece reconocimiento de voz. Podés usar el micrófono del teclado en Búsqueda manual.');return;}
-  let silenceTimer=null, addedByVoice=0, shouldKeepListening=true, lastTranscriptAt=Date.now();
+  let shouldKeepListening=true, lastGlobalHash='', lastGlobalAt=0;
   const clearSearchBox=()=>{
     query='';
     if($('publicSearch')){$('publicSearch').value='';publicCards();}
     if($('saleSearch')){$('saleSearch').value='';saleResults();}
   };
-  const finishAndSend=()=>{
-    clearTimeout(silenceTimer); silenceTimer=null;
+  const finishAndOpenCart=()=>{
     shouldKeepListening=false;
     try{voiceRecognition?.stop();}catch{}
     clearSearchBox();
     if(mode==='catalogo'&&customerCart.size){
-      status('Pedido listo ('+customerCart.size+' productos). Enviando…');
-      submitOrOpenCustomerOrder();
+      status('Lista completa ('+customerCart.size+' productos). Revisá y confirmá en el carrito.');
+      updateCustomerCart();
+      if($('cartQuickSearch')) $('cartQuickSearch').value='';
+      renderCartQuickResults();
+      $('customerCartDialog')?.showModal();
     }else if(saleModes.includes(mode)&&carts[mode].size){
       status('Productos agregados al pedido.');
     }else{
       status('');
-    }
-  };
-  const resetSilenceTimer=()=>{
-    clearTimeout(silenceTimer);
-    if(addedByVoice>0){
-      silenceTimer=setTimeout(finishAndSend,3000);
     }
   };
   const addParsedItems=parsed=>{
@@ -1226,26 +1241,25 @@ function voiceSearch() {
     for(const {product,qty} of parsed){
       if(mode==='catalogo'){
         const next=Math.round(((customerCart.get(product.id)||0)+qty)*1000)/1000;
-        if(product.stock===null||next<=product.stock){customerCart.set(product.id,next);saveCustomerCart();updateCustomerCart();addedByVoice++;labels.push((isWeighted(product)?Math.round(qty*1000)+' g':qty+' ×')+' '+product.name);}
+        if(product.stock===null||next<=product.stock){customerCart.set(product.id,next);saveCustomerCart();updateCustomerCart();labels.push((isWeighted(product)?Math.round(qty*1000)+' g':qty+' ×')+' '+product.name);}
       }else if(saleModes.includes(mode)){
         const next=Math.round(((carts[mode].get(product.id)||0)+qty)*1000)/1000;
-        if(product.stock===null||next<=product.stock){carts[mode].set(product.id,next);cartLines();addedByVoice++;labels.push((isWeighted(product)?Math.round(qty*1000)+' g':qty+' ×')+' '+product.name);}
+        if(product.stock===null||next<=product.stock){carts[mode].set(product.id,next);cartLines();labels.push((isWeighted(product)?Math.round(qty*1000)+' g':qty+' ×')+' '+product.name);}
       }
     }
     return labels;
   };
   const startRecognizer=()=>{
-    const r=new Speech(); r.lang='es-AR'; r.interimResults=true; r.continuous=true; r.maxAlternatives=3;
+    if(!shouldKeepListening)return;
+    const r=new Speech(); r.lang='es-AR'; r.interimResults=true; r.continuous=true; r.maxAlternatives=1;
     voiceRecognition=r;
     const processedResults=new Set();
-    let lastFinalHash='';
     r.onstart=()=>{
       const totalItems=mode==='catalogo'?customerCart.size:(carts[mode]?.size||0);
-      status(totalItems?'Escuchando ('+totalItems+' en lista)… Seguí pidiendo o decí «envío».':'Escuchando… Pedí todos los productos y decí «envío» o esperá 3 s.');
+      status(totalItems?'Escuchando ('+totalItems+' en lista)… Seguí pidiendo o decí «enviar».':'Escuchando sin límite de tiempo… Pedí todo y decí «enviar» al terminar.');
       if(button) button.textContent='Detener voz';
     };
     r.onresult=e=>{
-      lastTranscriptAt=Date.now();
       let finalChunk='', interimChunk='';
       for(let i=e.resultIndex;i<e.results.length;i++){
         const text=e.results[i][0]?.transcript||'';
@@ -1255,37 +1269,38 @@ function voiceSearch() {
       }
       const checkText=norm(finalChunk||interimChunk);
       if(/\b(enviar|envio|envia)\b/.test(checkText)){
-        if(finalChunk.trim()&&norm(finalChunk)!==lastFinalHash){lastFinalHash=norm(finalChunk);addParsedItems(parseVoiceOrder(finalChunk));}
-        finishAndSend();
+        if(finalChunk.trim()){
+          const fn=norm(finalChunk);
+          if(fn!==lastGlobalHash||Date.now()-lastGlobalAt>3000){
+            lastGlobalHash=fn; lastGlobalAt=Date.now();
+            addParsedItems(parseVoiceOrder(finalChunk));
+          }
+        }
+        finishAndOpenCart();
         return;
       }
       if(interimChunk.trim()){
-        clearTimeout(silenceTimer);
         status('Escuchando: «'+interimChunk.trim()+'»');
       }
       if(finalChunk.trim()){
         const fn=norm(finalChunk);
-        if(fn===lastFinalHash)return;
-        lastFinalHash=fn;
+        if(fn===lastGlobalHash&&Date.now()-lastGlobalAt<3500)return;
+        lastGlobalHash=fn; lastGlobalAt=Date.now();
         const labels=addParsedItems(parseVoiceOrder(finalChunk));
         clearSearchBox();
         if(labels.length){
           const totalItems=mode==='catalogo'?customerCart.size:(carts[mode]?.size||0);
-          status('Agregado: '+labels.join(', ')+' · Total en lista: '+totalItems+' · Seguí o esperá 3 s.');
+          status('Agregado: '+labels.join(', ')+' · Total en lista: '+totalItems+' · Seguí o decí «enviar».');
           toast('Agregado: '+labels.join(', '));
         }else{
-          status('No encontré «'+finalChunk.trim()+'». Seguí nombrando productos.');
+          status('No encontré «'+finalChunk.trim()+'». Seguí nombrando productos o decí «enviar».');
         }
-        resetSilenceTimer();
       }
     };
     r.onerror=e=>{
       if(e.error==='aborted')return;
-      if(e.error==='no-speech'&&shouldKeepListening){
-        if(addedByVoice>0&&Date.now()-lastTranscriptAt>=3000){finishAndSend();}
-        return;
-      }
-      clearTimeout(silenceTimer); shouldKeepListening=false;
+      if(e.error==='no-speech'&&shouldKeepListening)return;
+      shouldKeepListening=false;
       const errors={
         'not-allowed':'El micrófono no tiene permiso. Revisá el permiso del sitio y del teléfono.',
         'service-not-allowed':'El servicio de voz no está disponible en este navegador.',
@@ -1296,14 +1311,15 @@ function voiceSearch() {
       status((!window.isSecureContext?'Para usar voz desde el celular, abrí QUVIG mediante HTTPS. ': '')+(errors[e.error]||'No se pudo iniciar el reconocimiento de voz.'));
     };
     r.onend=()=>{
-      if(shouldKeepListening&&Date.now()-lastTranscriptAt<3000){
-        try{startRecognizer();return;}catch{}
+      if(r._manualStop){shouldKeepListening=false;}
+      if(shouldKeepListening){
+        setTimeout(()=>{if(shouldKeepListening)try{startRecognizer();}catch{}},150);
+        return;
       }
-      clearTimeout(silenceTimer);
       if(voiceRecognition===r) voiceRecognition=null;
       if(button) button.textContent='🎙 Voz';
     };
-    try{r.start();status('Solicitando acceso al micrófono…');}catch{voiceRecognition=null;shouldKeepListening=false;status('No se pudo iniciar el dictado.');}
+    try{r.start();}catch{voiceRecognition=null;shouldKeepListening=false;status('No se pudo iniciar el dictado.');}
   };
   startRecognizer();
 }
