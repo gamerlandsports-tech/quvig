@@ -381,7 +381,8 @@ const handleRequest=async (req, res) => {
       if(type==='delivery'&&(!phone||!address))throw Error('Para delivery ingresá un teléfono y domicilio.');
       const register=type==='local'?registerFor(data,body.registerId):null;
       if(type==='local'&&!register)throw Error('Escaneá el QR de la caja para enviar un pedido en el local.');
-      const paymentMode=body.payment==='Fiado'?'Fiado':'Contado';
+      const rawPay=String(body.payment||'Efectivo');
+      const paymentMode=rawPay==='Fiado'?'Fiado':rawPay==='Transferencia'?'Transferencia':'Efectivo';
       const dni=String(body.dni||'').replace(/\D+/g,'').slice(0,12);
       let creditCustomer=null;
       if(paymentMode==='Fiado'){

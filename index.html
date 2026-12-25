@@ -64,7 +64,7 @@
   <div class="heading"><div><div class="eyebrow">Enviar pedido</div><h2 id="customerOrderTitle">Al vendedor</h2></div><button type="button" data-close="customerOrderDialog">Cerrar</button></div>
   <input type="hidden" name="type">
   <label>Tu nombre<input name="customer" maxlength="80" autocomplete="name" required></label>
-  <label>Forma de pago<select name="payment" id="customerOrderPayment"><option value="Contado">Contado / Transferencia</option><option value="Fiado">Fiado</option></select></label>
+  <label>Forma de pago<select name="payment" id="customerOrderPayment"><option value="Efectivo">Contado</option><option value="Transferencia">Transferencia</option><option value="Fiado">Anotar en libreta (Fiado)</option></select></label>
   <label id="customerDniField" hidden>Tu DNI (para Fiado)<input name="dni" inputmode="numeric" pattern="[0-9]{6,12}" maxlength="12" placeholder="Sin puntos, ej. 30123456"></label>
   <label class="delivery-only">Teléfono<input name="phone" maxlength="40" type="tel" autocomplete="tel" required></label>
   <label class="delivery-only">Domicilio de entrega<input name="address" maxlength="180" autocomplete="street-address" required></label>
