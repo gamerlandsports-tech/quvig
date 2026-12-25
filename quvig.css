@@ -224,4 +224,28 @@ main{max-width:1300px;margin:auto;padding:28px 4% 60px}h1,h2,h3,p{margin:0}h1{fo
  #adminProducts td:nth-child(3){grid-column:2;justify-self:end;align-self:center}
  #adminProducts td:nth-child(n+4){grid-column:1/-1;font-size:12px;color:var(--muted)}
 }
+.cashier-link{background:#eef5f2;border-color:#9eb8b2;color:var(--dark);padding:6px 11px;font-size:13px}
+.cashier-link:hover{background:var(--lime);border-color:var(--teal)}
+.inline-time{display:inline-flex;align-items:center;gap:6px}
+.inline-time input{width:auto;padding:7px 9px}
+.sheet-header,.sheet-section{margin-bottom:14px}
+.sheet-section h3{margin-bottom:12px}
+.sheet-filters .toolbar label{flex:1;min-width:135px}
+.late-summary{border-color:#e0564b;background:#fff1f0;color:#8e1e16;margin-bottom:14px}
+.late-summary h3{color:#b42318;margin-bottom:6px}
+.late-summary ul{margin:8px 0 0;padding-left:18px;display:grid;gap:4px;font-size:13px}
+.ok-summary{border-color:#a6d6be;background:#effaf3;color:#0e5f3d;margin-bottom:14px}
+.stat-late{border-color:#e0564b;background:#fff1f0}
+.stat-late b{color:#b42318}
+.row-late td{background:#fff1f0;color:#7a1811}
+.late-badge{display:inline-block;padding:3px 8px;border-radius:999px;background:#d92d20;color:#fff;font-size:11px;font-weight:800}
+.ok-badge{display:inline-block;padding:3px 8px;border-radius:999px;background:#e6f6ed;color:#0b6b43;font-size:11px;font-weight:750}
+.excel-table{border:1px solid var(--line)}
+.excel-table th{background:#eef4f2;border-bottom:2px solid #b8cbc5;border-right:1px solid #d9e3e0}
+.excel-table td{border-right:1px solid #e6eeec}
+.excel-table tr:nth-child(even) td{background:#fafcfb}
+.excel-table tr.row-late:nth-child(even) td{background:#ffe8e6}
+.bar-cell{display:flex;align-items:center;gap:8px;min-width:120px}
+.bar-cell span{width:42px;font-weight:700;font-variant-numeric:tabular-nums}
+.bar-cell i{display:block;height:8px;border-radius:999px;background:var(--teal);min-width:2px}
 @media(max-width:680px){.customer-carousel{gap:8px}.customer-carousel>.customer-product{flex-basis:164px}.customer-product{padding:9px}.customer-product .picture{height:88px}.customer-product .price{font-size:18px}.customer-catalog .cards{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.customer-cart{padding:13px}.customer-cart-line{grid-template-columns:minmax(0,1fr) auto;gap:6px}.customer-cart-actions{grid-column:1/-1;justify-content:flex-end}.customer-cart-footer>div{display:grid}.customer-cart-footer button{width:100%}.incoming-order{grid-template-columns:1fr;gap:8px}.incoming-order>button{width:100%}.register-qr-wrap{padding:8px}}

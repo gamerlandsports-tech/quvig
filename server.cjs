@@ -224,9 +224,33 @@ const handleRequest=async (req, res) => {
       if(!name||!username||!/^\d{4,8}$/.test(pin))throw Error('Ingresá nombre, usuario y PIN de 4 a 8 dígitos.');
       if(data.cashiers.some(c=>c.username===username))throw Error('Ese usuario ya existe.');
       const register=registerFor(data,body.registerId);if(!register)throw Error('Elegí una caja para el cajero.');
+      const expectedStartTime=/^\d{2}:\d{2}$/.test(String(body.expectedStartTime||''))?String(body.expectedStartTime):'09:00';
       const pinSalt=randomBytes(16).toString('hex'),pinHash=scryptSync(pin,pinSalt,64).toString('hex');
-      const cashier={id:randomUUID(),name,username,pinSalt,pinHash,registerId:register.id,active:true,createdAt:new Date().toISOString()};
+      const cashier={id:randomUUID(),name,username,pinSalt,pinHash,registerId:register.id,expectedStartTime,active:true,createdAt:new Date().toISOString()};
       data.cashiers.push(cashier);await save(data);const {pinSalt:salt,pinHash:hash,...safe}=cashier;return send(res,201,safe);
+    }
+    if(route==='/api/cashiers/schedule'&&req.method==='POST'){
+      const body=await bodyOf(req),data=await read(),cashier=data.cashiers.find(c=>c.id===body.id);
+      if(!cashier)throw Error('Cajero inexistente.');
+      if(body.expectedStartTime!==undefined){
+        if(!/^\d{2}:\d{2}$/.test(String(body.expectedStartTime)))throw Error('Ingresá un horario válido (HH:MM).');
+        cashier.expectedStartTime=String(body.expectedStartTime);
+      }
+      if(body.registerId) cashier.registerId=registerFor(data,body.registerId).id;
+      if(typeof body.active==='boolean') cashier.active=body.active;
+      await save(data);
+      const {pinSalt,pinHash,...safe}=cashier;
+      return send(res,200,safe);
+    }
+    if(route==='/api/cashiers/report'&&req.method==='GET'){
+      const data=await read(),cashierId=url.searchParams.get('cashierId');
+      const cashier=data.cashiers.find(c=>c.id===cashierId);
+      if(!cashier)throw Error('Cajero inexistente.');
+      const shifts=data.shifts.filter(s=>s.cashierId===cashier.id||(!s.cashierId&&s.operator===cashier.name)).sort((a,b)=>b.startedAt.localeCompare(a.startedAt));
+      const shiftIds=new Set(shifts.map(s=>s.id));
+      const salesList=data.sales.filter(s=>shiftIds.has(s.shiftId)||s.operator===cashier.name).sort((a,b)=>b.date.localeCompare(a.date));
+      const {pinSalt,pinHash,...safe}=cashier;
+      return send(res,200,{cashier:safe,shifts,sales:salesList});
     }
     if(route==='/api/cashiers/login'&&req.method==='POST'){
       const body=await bodyOf(req),data=await read(),username=String(body.username||'').trim().toLowerCase(),cashier=data.cashiers.find(c=>c.username===username&&c.active);

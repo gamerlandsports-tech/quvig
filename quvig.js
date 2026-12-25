@@ -15,6 +15,7 @@ const bulkProducts = [
   'Papas fritas tradicionales','Rueditas','Cascarones','Malvaviscos','Tutucas'
 ];
 let mode = 'catalogo', adminTab = 'resumen', products = [], sales = [], orders = [], cashiers = [], attendance = [], category = '', query = '', publicLimit = 24, day = localDay(new Date());
+let selectedCashierId = null, cashierReportData = null, cashierPeriod = 'hoy', cashierFrom = localDay(new Date()), cashierTo = localDay(new Date()), cashierSlot = 'todas', cashierHourFrom = '00:00', cashierHourTo = '23:59';
 let settings = {cashDiscount:0};
 let popularIds = [], shiftExpanded = false, shiftSnapshot = '';
 const customerRegisterId=new URLSearchParams(location.search).get('caja')||'';
@@ -201,15 +202,17 @@ function renderAdmin() {
   $('app').innerHTML = '<div class="heading"><div><div class="eyebrow">Módulo Dueño</div><h1>Administración</h1></div><button class="primary" data-mode="venta">CAJERO · Cobrar</button></div>'+
     '<div class="tabs">'+[['resumen','Resumen'],['productos','Productos'],['cajas','Cajas'],['cajeros','Cajeros'],['seguimiento','Seguimiento diario'],['planilla','Planilla de ventas'],['descuento','Descuento contado']].map(([k,v])=>'<button data-tab="'+k+'" class="'+(adminTab===k?'active':'')+'">'+v+'</button>').join('')+'</div><div id="adminContent"></div>';
   if(adminTab==='resumen') {
+    const cashierChips=cashiers.length?'<div class="toolbar">'+cashiers.map(c=>'<button type="button" data-cashier-report="'+escapeHtml(c.id)+'">'+escapeHtml(c.name)+' · Ver planilla</button>').join('')+'</div>':'';
     $('adminContent').innerHTML = '<div class="stats"><div class="stat"><span class="muted">Ventas de hoy</span><b>'+today.length+'</b></div><div class="stat"><span class="muted">Ventas del día</span><b>'+money(today.reduce((n,s)=>n+s.total,0))+'</b></div><div class="stat"><span class="muted">Productos</span><b>'+products.length+'</b></div></div>'+
-      '<div class="panel"><h2>Equipo de caja</h2><p class="muted">Creá los usuarios de cajero y revisá sus entradas y salidas desde Seguimiento diario.</p><div class="toolbar"><button data-tab="cajeros">Administrar cajeros</button><button data-tab="seguimiento">Ver seguimiento diario</button></div></div>'+ 
+      '<div class="panel"><h2>Equipo de caja</h2><p class="muted">Hacé click en un cajero para abrir su planilla tipo Excel con ventas, horarios, llegadas tarde y productos más vendidos.</p>'+cashierChips+'<div class="toolbar"><button data-tab="cajeros">Administrar cajeros</button><button data-tab="seguimiento">Ver seguimiento diario</button></div></div>'+ 
       '<div class="panel"><h2>Actividad reciente</h2>'+saleTable(today.slice().reverse().slice(0,10))+'</div>';
   } else if(adminTab==='cajeros') {
-    $('adminContent').innerHTML='<section class="panel"><h2>Crear usuario de cajero</h2><p class="muted">El dueño asigna un usuario, un PIN y una caja. El cajero inicia y cierra su turno desde su propio módulo.</p><form id="cashierCreateForm" class="cashier-create-form"><label>Nombre del cajero<input name="name" maxlength="70" required></label><label>Usuario<input name="username" maxlength="40" autocomplete="off" required></label><label>PIN (4 a 8 dígitos)<input name="pin" type="password" inputmode="numeric" pattern="[0-9]{4,8}" minlength="4" maxlength="8" autocomplete="new-password" required></label>'+registerSelectMarkup('cashierRegister',selectedRegisterId,'Caja asignada')+'<button class="primary">Crear usuario</button></form></section><section class="panel"><h2>Usuarios de cajero</h2>'+(cashiers.length?'<div class="table-wrap"><table><thead><tr><th>Nombre</th><th>Usuario</th><th>Caja</th><th>Estado</th></tr></thead><tbody>'+cashiers.map(c=>'<tr><td>'+escapeHtml(c.name)+'</td><td>'+escapeHtml(c.username)+'</td><td>'+escapeHtml(registers.find(r=>r.id===c.registerId)?.name||'—')+'</td><td>'+ (c.active?'Activo':'Inactivo')+'</td></tr>').join('')+'</tbody></table></div>':'<p class="empty">Todavía no hay cajeros creados.</p>')+'</section>';
+    if(selectedCashierId&&cashierReportData?.cashier?.id===selectedCashierId){renderCashierSheet();return;}
+    $('adminContent').innerHTML='<section class="panel"><h2>Crear usuario de cajero</h2><p class="muted">El dueño asigna un usuario, un PIN, una caja y el horario de entrada esperado.</p><form id="cashierCreateForm" class="cashier-create-form"><label>Nombre del cajero<input name="name" maxlength="70" required></label><label>Usuario<input name="username" maxlength="40" autocomplete="off" required></label><label>PIN (4 a 8 dígitos)<input name="pin" type="password" inputmode="numeric" pattern="[0-9]{4,8}" minlength="4" maxlength="8" autocomplete="new-password" required></label><label>Entrada esperada<input name="expectedStartTime" type="time" value="09:00" required></label>'+registerSelectMarkup('cashierRegister',selectedRegisterId,'Caja asignada')+'<button class="primary">Crear usuario</button></form></section><section class="panel"><h2>Usuarios de cajero</h2><p class="muted">Tocá el nombre de un cajero para abrir su planilla de ventas, asistencia y seguimiento.</p>'+(cashiers.length?'<div class="table-wrap"><table><thead><tr><th>Cajero</th><th>Usuario</th><th>Caja</th><th>Entrada esperada</th><th>Estado</th><th>Planilla</th></tr></thead><tbody>'+cashiers.map(c=>'<tr><td><button type="button" class="cashier-link" data-cashier-report="'+escapeHtml(c.id)+'">'+escapeHtml(c.name)+'</button></td><td>'+escapeHtml(c.username)+'</td><td>'+escapeHtml(registers.find(r=>r.id===c.registerId)?.name||'—')+'</td><td>'+escapeHtml(c.expectedStartTime||'09:00')+'</td><td>'+ (c.active?'Activo':'Inactivo')+'</td><td><button type="button" class="primary" data-cashier-report="'+escapeHtml(c.id)+'">Ver planilla</button></td></tr>').join('')+'</tbody></table></div>':'<p class="empty">Todavía no hay cajeros creados.</p>')+'</section>';
     $('cashierCreateForm').addEventListener('submit',async e=>{e.preventDefault();const body=Object.fromEntries(new FormData(e.currentTarget));body.registerId=$('cashierRegister').value;try{await api('cashiers',body);cashiers=await api('cashiers');renderAdmin();toast('Usuario de cajero creado.');}catch(error){toast(error.message);}});
   } else if(adminTab==='seguimiento') {
-    $('adminContent').innerHTML='<section class="panel"><div class="heading"><div><h2>Seguimiento diario de cajeros</h2><p class="muted">Cada fila registra el inicio y cierre del turno.</p></div><label>Fecha<input id="attendanceDate" type="date" value="'+day+'"></label></div><div id="attendanceTable"></div></section>';
-    const load=async()=>{try{attendance=await api('cashiers/attendance?date='+encodeURIComponent($('attendanceDate').value));$('attendanceTable').innerHTML=attendance.length?'<div class="table-wrap"><table><thead><tr><th>Cajero</th><th>Usuario</th><th>Caja</th><th>Entrada</th><th>Salida</th><th>Duración</th></tr></thead><tbody>'+attendance.map(a=>{const start=new Date(a.startedAt),end=a.endedAt?new Date(a.endedAt):null,minutes=end?Math.max(0,Math.round((end-start)/60000)):null;return '<tr><td>'+escapeHtml(a.name)+'</td><td>'+escapeHtml(a.username)+'</td><td>'+escapeHtml(a.registerName||'—')+'</td><td>'+start.toLocaleTimeString('es-AR',{hour:'2-digit',minute:'2-digit'})+'</td><td>'+(end?end.toLocaleTimeString('es-AR',{hour:'2-digit',minute:'2-digit'}):'<b>En turno</b>')+'</td><td>'+(minutes===null?'—':Math.floor(minutes/60)+' h '+String(minutes%60).padStart(2,'0')+' min')+'</td></tr>';}).join('')+'</tbody></table></div>':'<p class="empty">No hay turnos registrados para esta fecha.</p>';}catch(error){$('attendanceTable').textContent=error.message;}};
+    $('adminContent').innerHTML='<section class="panel"><div class="heading"><div><h2>Seguimiento diario de cajeros</h2><p class="muted">Cada fila registra el inicio y cierre del turno. Tocá un cajero para ver su planilla completa.</p></div><label>Fecha<input id="attendanceDate" type="date" value="'+day+'"></label></div><div id="attendanceTable"></div></section>';
+    const load=async()=>{try{attendance=await api('cashiers/attendance?date='+encodeURIComponent($('attendanceDate').value));$('attendanceTable').innerHTML=attendance.length?'<div class="table-wrap"><table><thead><tr><th>Cajero</th><th>Usuario</th><th>Caja</th><th>Entrada</th><th>Salida</th><th>Duración</th><th>Estado</th></tr></thead><tbody>'+attendance.map(a=>{const start=new Date(a.startedAt),end=a.endedAt?new Date(a.endedAt):null,minutes=end?Math.max(0,Math.round((end-start)/60000)):null,cashierObj=cashiers.find(c=>c.id===a.cashierId),exp=cashierObj?.expectedStartTime||'09:00',lateMin=lateMinutesFor(a.startedAt,exp);return '<tr class="'+(lateMin>0?'row-late':'')+'"><td><button type="button" class="cashier-link" data-cashier-report="'+escapeHtml(a.cashierId)+'">'+escapeHtml(a.name)+'</button></td><td>'+escapeHtml(a.username)+'</td><td>'+escapeHtml(a.registerName||'—')+'</td><td>'+start.toLocaleTimeString('es-AR',{hour:'2-digit',minute:'2-digit'})+'</td><td>'+(end?end.toLocaleTimeString('es-AR',{hour:'2-digit',minute:'2-digit'}):'<b>En turno</b>')+'</td><td>'+(minutes===null?'—':Math.floor(minutes/60)+' h '+String(minutes%60).padStart(2,'0')+' min')+'</td><td>'+(lateMin>0?'<span class="late-badge">TARDE +'+lateMin+' min</span>':'<span class="ok-badge">A tiempo</span>')+'</td></tr>';}).join('')+'</tbody></table></div>':'<p class="empty">No hay turnos registrados para esta fecha.</p>';}catch(error){$('attendanceTable').textContent=error.message;}};
     $('attendanceDate').addEventListener('change',load);load();
   } else if(adminTab==='productos') {
     $('adminContent').innerHTML = '<div class="panel"><div class="heading"><h2>Catálogo y precios</h2><button class="primary" data-new>+ Producto</button></div>'+
@@ -276,6 +279,158 @@ function renderAdmin() {
       '<label>Fecha<input id="day" type="date" value="'+day+'"></label><div id="dailyTable"></div></div>';
     $('day').addEventListener('change',e=>{day=e.target.value||localDay(new Date()); dailyTable();}); dailyTable();
   }
+}
+function timeToMinutes(hhmm) {
+  const [h,m]=String(hhmm||'09:00').split(':').map(Number);
+  return (Number.isFinite(h)?h:9)*60+(Number.isFinite(m)?m:0);
+}
+function localHHMM(iso) {
+  const d=new Date(iso);
+  return String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0');
+}
+function lateMinutesFor(iso, expectedHHMM='09:00') {
+  return Math.max(0, timeToMinutes(localHHMM(iso)) - timeToMinutes(expectedHHMM));
+}
+function applyCashierPeriod(period) {
+  cashierPeriod=period;
+  const now=new Date(), today=localDay(now);
+  if(period==='hoy'){cashierFrom=today;cashierTo=today;}
+  else if(period==='semana'){
+    const d=new Date(now); const diff=(d.getDay()+6)%7; d.setDate(d.getDate()-diff);
+    cashierFrom=localDay(d); cashierTo=today;
+  } else if(period==='mes'){
+    cashierFrom=today.slice(0,8)+'01'; cashierTo=today;
+  } else if(period==='anio'){
+    cashierFrom=today.slice(0,5)+'01-01'; cashierTo=today;
+  } else if(period==='dia'){
+    cashierTo=cashierFrom;
+  }
+}
+function applyCashierSlot(slot) {
+  cashierSlot=slot;
+  if(slot==='todas'){cashierHourFrom='00:00';cashierHourTo='23:59';}
+  else if(slot==='manana'){cashierHourFrom='06:00';cashierHourTo='11:59';}
+  else if(slot==='tarde'){cashierHourFrom='12:00';cashierHourTo='17:59';}
+  else if(slot==='noche'){cashierHourFrom='18:00';cashierHourTo='23:59';}
+}
+async function openCashierReport(id) {
+  try {
+    selectedCashierId=id; adminTab='cajeros';
+    applyCashierPeriod(cashierPeriod);
+    cashierReportData=await api('cashiers/report?cashierId='+encodeURIComponent(id));
+    renderAdmin();
+  } catch(e) { toast(e.message); }
+}
+function renderCashierSheet() {
+  const {cashier, shifts, sales:allSales} = cashierReportData;
+  const expectedTime=cashier.expectedStartTime||'09:00';
+  const from=cashierFrom<=cashierTo?cashierFrom:cashierTo;
+  const to=cashierFrom<=cashierTo?cashierTo:cashierFrom;
+  const minFrom=timeToMinutes(cashierHourFrom), minTo=timeToMinutes(cashierHourTo);
+  const inDate=iso=>{const d=localDay(iso); return d>=from&&d<=to;};
+  const inSlot=iso=>{const m=timeToMinutes(localHHMM(iso)); return minFrom<=minTo?(m>=minFrom&&m<=minTo):(m>=minFrom||m<=minTo);};
+
+  const filteredShifts=shifts.filter(s=>inDate(s.startedAt));
+  const lateShifts=filteredShifts.map(s=>({...s,lateMin:lateMinutesFor(s.startedAt,expectedTime)})).filter(s=>s.lateMin>0);
+  const filteredSales=allSales.filter(s=>inDate(s.date)&&inSlot(s.date));
+  const totalAmount=filteredSales.reduce((n,s)=>n+s.total,0);
+  const avgTicket=filteredSales.length?totalAmount/filteredSales.length:0;
+
+  const slotDefs=[
+    ['06:00 - 09:00',360,539],['09:00 - 12:00',540,719],['12:00 - 15:00',720,899],
+    ['15:00 - 18:00',900,1079],['18:00 - 21:00',1080,1259],['21:00 - 00:00',1260,1439],['00:00 - 06:00',0,359]
+  ];
+  const slotStats=slotDefs.map(([label,a,b])=>{
+    const list=filteredSales.filter(s=>{const m=timeToMinutes(localHHMM(s.date));return m>=a&&m<=b;});
+    const itemsCount=list.reduce((n,s)=>n+s.lines.reduce((k,l)=>k+(Number.isInteger(l.qty)?l.qty:1),0),0);
+    const sum=list.reduce((n,s)=>n+s.total,0);
+    return {label,count:list.length,itemsCount,sum,pct:totalAmount?Math.round(sum/totalAmount*100):0};
+  });
+
+  const prodMap=new Map();
+  for(const s of filteredSales) for(const l of s.lines){
+    const prev=prodMap.get(l.id)||{id:l.id,name:l.name,qty:0,total:0,weighted:products.find(p=>p.id===l.id)?.weighted||false,category:products.find(p=>p.id===l.id)?.category||'Otros'};
+    prev.qty=Math.round((prev.qty+l.qty)*1000)/1000;
+    prev.total=Math.round((prev.total+l.subtotal)*100)/100;
+    prodMap.set(l.id,prev);
+  }
+  const topProducts=[...prodMap.values()].sort((a,b)=>b.total-a.total||b.qty-a.qty);
+
+  const regName=registers.find(r=>r.id===cashier.registerId)?.name||'—';
+  const periodBtns=[['hoy','Día activo (Hoy)'],['semana','Esta semana'],['mes','Este mes'],['anio','Este año'],['dia','Por día'],['rango','De tal día a tal día']];
+  const slotBtns=[['todas','Todas'],['manana','Mañana (06–12)'],['tarde','Tarde (12–18)'],['noche','Noche (18–24)'],['custom','Franja personalizada']];
+
+  $('adminContent').innerHTML =
+    '<section class="panel sheet-header"><div class="heading"><div><button type="button" id="backToCashiers">← Volver a cajeros</button><h2>Planilla de '+escapeHtml(cashier.name)+'</h2><p class="muted">@'+escapeHtml(cashier.username)+' · Caja asignada: <b>'+escapeHtml(regName)+'</b></p></div>'+
+    '<div class="actions"><label class="inline-time">Entrada esperada<input id="cashierExpectedInput" type="time" value="'+escapeHtml(expectedTime)+'"></label><button type="button" id="saveCashierSchedule">Guardar horario</button><button type="button" class="primary" id="exportCashierCsv">Exportar Excel (CSV)</button></div></div>'+
+    '<div class="sheet-filters"><div class="chips">'+periodBtns.map(([k,v])=>'<button type="button" data-cperiod="'+k+'" class="'+(cashierPeriod===k?'active':'')+'">'+v+'</button>').join('')+'</div>'+
+    '<div class="toolbar"><label>Desde<input id="cashierFromInput" type="date" value="'+escapeHtml(from)+'"></label>'+(cashierPeriod==='dia'?'':'<label>Hasta<input id="cashierToInput" type="date" value="'+escapeHtml(to)+'"></label>')+
+    '<label>Franja horaria<select id="cashierSlotSelect">'+slotBtns.map(([k,v])=>'<option value="'+k+'" '+(cashierSlot===k?'selected':'')+'>'+v+'</option>').join('')+'</select></label>'+
+    '<label>Hora desde<input id="cashierHourFrom" type="time" value="'+escapeHtml(cashierHourFrom)+'"></label><label>Hora hasta<input id="cashierHourTo" type="time" value="'+escapeHtml(cashierHourTo)+'"></label></div></div></section>'+
+
+    (lateShifts.length
+      ? '<section class="panel late-summary"><h3>⚠ Llegadas tarde detectadas ('+lateShifts.length+')</h3><p>Horario esperado: <b>'+escapeHtml(expectedTime)+'</b></p><ul>'+lateShifts.map(s=>'<li><b>'+new Date(s.startedAt).toLocaleDateString('es-AR')+'</b> · Entró a las <b>'+localHHMM(s.startedAt)+'</b> (+'+s.lateMin+' min tarde) · '+escapeHtml(s.registerName||'Caja')+'</li>').join('')+'</ul></section>'
+      : '<section class="panel ok-summary"><b>✓ Sin llegadas tarde en el período seleccionado</b> (horario esperado: '+escapeHtml(expectedTime)+').</section>')+
+
+    '<div class="stats"><div class="stat"><span class="muted">Ventas</span><b>'+filteredSales.length+'</b></div><div class="stat"><span class="muted">Total vendido</span><b>'+money(totalAmount)+'</b></div><div class="stat"><span class="muted">Ticket promedio</span><b>'+money(avgTicket)+'</b></div><div class="stat"><span class="muted">Turnos</span><b>'+filteredShifts.length+'</b></div><div class="stat '+(lateShifts.length?'stat-late':'')+'"><span class="muted">Llegadas tarde</span><b>'+lateShifts.length+'</b></div></div>'+
+
+    '<section class="panel sheet-section"><h3>1. Horarios de entrada y salida (Asistencia)</h3>'+(filteredShifts.length?'<div class="table-wrap"><table class="excel-table"><thead><tr><th>Fecha</th><th>Día</th><th>Caja</th><th>Entrada</th><th>Salida</th><th>Duración</th><th>Esperada</th><th>Estado</th></tr></thead><tbody>'+
+    filteredShifts.map(s=>{
+      const start=new Date(s.startedAt), end=s.endedAt?new Date(s.endedAt):null;
+      const mins=end?Math.max(0,Math.round((end-start)/60000)):null;
+      const late=lateMinutesFor(s.startedAt,expectedTime);
+      return '<tr class="'+(late>0?'row-late':'')+'"><td>'+start.toLocaleDateString('es-AR')+'</td><td>'+start.toLocaleDateString('es-AR',{weekday:'short'})+'</td><td>'+escapeHtml(s.registerName||'—')+'</td><td><b>'+localHHMM(s.startedAt)+'</b></td><td>'+(end?localHHMM(s.endedAt):'<b>En turno</b>')+'</td><td>'+(mins===null?'—':Math.floor(mins/60)+' h '+String(mins%60).padStart(2,'0')+' min')+'</td><td>'+escapeHtml(expectedTime)+'</td><td>'+(late>0?'<span class="late-badge">TARDE +'+late+' min</span>':'<span class="ok-badge">A tiempo</span>')+'</td></tr>';
+    }).join('')+'</tbody></table></div>':'<p class="empty">No hay turnos registrados en este rango de fechas.</p>')+'</section>'+
+
+    '<section class="panel sheet-section"><h3>2. Seguimiento por franjas horarias</h3><div class="table-wrap"><table class="excel-table"><thead><tr><th>Franja horaria</th><th>Ventas</th><th>Ítems</th><th>Total vendido</th><th>Participación</th></tr></thead><tbody>'+
+    slotStats.map(st=>'<tr><td><b>'+st.label+'</b></td><td>'+st.count+'</td><td>'+st.itemsCount+'</td><td><b>'+money(st.sum)+'</b></td><td><div class="bar-cell"><span>'+st.pct+' %</span><i style="width:'+st.pct+'%"></i></div></td></tr>').join('')+
+    '</tbody></table></div></section>'+
+
+    '<section class="panel sheet-section"><h3>3. Productos más vendidos por '+escapeHtml(cashier.name)+'</h3>'+(topProducts.length?'<div class="table-wrap"><table class="excel-table"><thead><tr><th>#</th><th>Producto</th><th>Rubro</th><th>Cantidad / Peso</th><th>Total vendido</th><th>%</th></tr></thead><tbody>'+
+    topProducts.map((p,i)=>'<tr><td>'+(i+1)+'</td><td><b>'+escapeHtml(p.name)+'</b></td><td><span class="tag">'+escapeHtml(p.category)+'</span></td><td>'+(p.weighted?Math.round(p.qty*1000).toLocaleString('es-AR')+' g ('+p.qty+' kg)':p.qty+' un.')+'</td><td><b>'+money(p.total)+'</b></td><td>'+(totalAmount?Math.round(p.total/totalAmount*100):0)+' %</td></tr>').join('')+
+    '</tbody></table></div>':'<p class="empty">No hay productos vendidos en este filtro.</p>')+'</section>'+
+
+    '<section class="panel sheet-section"><h3>4. Planilla detallada de ventas</h3>'+(filteredSales.length?'<div class="table-wrap"><table class="excel-table"><thead><tr><th>Fecha</th><th>Hora</th><th>Caja</th><th>Pago</th><th>Detalle de productos</th><th>Descuento</th><th>Total</th></tr></thead><tbody>'+
+    filteredSales.map(s=>'<tr><td>'+new Date(s.date).toLocaleDateString('es-AR')+'</td><td>'+localHHMM(s.date)+'</td><td>'+escapeHtml(s.registerName||'—')+'</td><td>'+escapeHtml(s.payment)+'</td><td>'+s.lines.map(l=>escapeHtml(l.qty)+'× '+escapeHtml(l.name)).join(' · ')+'</td><td>'+(s.discountPercent?s.discountPercent+' % ('+money(s.discountAmount)+')':'—')+'</td><td><b>'+money(s.total)+'</b></td></tr>').join('')+
+    '</tbody></table></div>':'<p class="empty">No hay ventas para los filtros seleccionados.</p>')+'</section>';
+
+  $('backToCashiers').addEventListener('click',()=>{selectedCashierId=null;renderAdmin();});
+  $('saveCashierSchedule').addEventListener('click',async()=>{
+    try{
+      const updated=await api('cashiers/schedule',{id:cashier.id,expectedStartTime:$('cashierExpectedInput').value});
+      cashierReportData.cashier=updated;
+      cashiers=cashiers.map(c=>c.id===updated.id?updated:c);
+      renderCashierSheet(); toast('Horario esperado actualizado.');
+    }catch(e){toast(e.message);}
+  });
+  document.querySelectorAll('[data-cperiod]').forEach(b=>b.addEventListener('click',()=>{
+    applyCashierPeriod(b.dataset.cperiod); renderCashierSheet();
+  }));
+  $('cashierFromInput').addEventListener('change',e=>{
+    cashierFrom=e.target.value||localDay(new Date());
+    if(cashierPeriod==='dia') cashierTo=cashierFrom;
+    else if(!['rango','dia'].includes(cashierPeriod)) cashierPeriod='rango';
+    renderCashierSheet();
+  });
+  $('cashierToInput')?.addEventListener('change',e=>{
+    cashierTo=e.target.value||cashierFrom; cashierPeriod='rango'; renderCashierSheet();
+  });
+  $('cashierSlotSelect').addEventListener('change',e=>{applyCashierSlot(e.target.value);renderCashierSheet();});
+  $('cashierHourFrom').addEventListener('change',e=>{cashierSlot='custom';cashierHourFrom=e.target.value||'00:00';renderCashierSheet();});
+  $('cashierHourTo').addEventListener('change',e=>{cashierSlot='custom';cashierHourTo=e.target.value||'23:59';renderCashierSheet();});
+  $('exportCashierCsv').addEventListener('click',()=>{
+    const rows=[['Tipo','Fecha','Hora','Caja','Pago/Estado','Detalle','Cantidad/Minutos','Total']];
+    for(const s of filteredShifts){
+      const late=lateMinutesFor(s.startedAt,expectedTime);
+      rows.push(['Asistencia',new Date(s.startedAt).toLocaleDateString('es-AR'),localHHMM(s.startedAt)+' - '+(s.endedAt?localHHMM(s.endedAt):'En turno'),s.registerName||'',late>0?'TARDE':'A tiempo','Esperada '+expectedTime,late,0]);
+    }
+    for(const s of filteredSales) for(const l of s.lines){
+      rows.push(['Venta',new Date(s.date).toLocaleDateString('es-AR'),localHHMM(s.date),s.registerName||'',s.payment,l.name,l.qty,l.subtotal]);
+    }
+    const csv=rows.map(r=>r.map(v=>'"'+String(v).replace(/"/g,'""')+'"').join(',')).join('\n');
+    const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob(['\ufeff'+csv],{type:'text/csv;charset=utf-8'}));
+    a.download='quvig-cajero-'+cashier.username+'-'+from+'-a-'+to+'.csv'; a.click();
+  });
 }
 function adminProducts() {
   const list=products.filter(p=>matches(p,query)&&(!adminCategory||p.category===adminCategory));
@@ -837,7 +992,8 @@ document.addEventListener('click',e=>{
   if(b.dataset.mode){location.hash=b.dataset.mode; return;}
   if(b.dataset.close){$(b.dataset.close).close();return;}
   if(b.hasAttribute('data-category')){category=b.dataset.category;renderPublic();return;}
-  if(b.dataset.tab){adminTab=b.dataset.tab;query='';renderAdmin();return;}
+  if(b.dataset.cashierReport){openCashierReport(b.dataset.cashierReport);return;}
+  if(b.dataset.tab){adminTab=b.dataset.tab;selectedCashierId=null;query='';renderAdmin();return;}
   if(b.hasAttribute('data-new')){editProduct();return;}
   if(b.dataset.edit){editProduct(b.dataset.edit);return;}
   if(b.hasAttribute('data-export')){exportDay();return;}
