@@ -6,11 +6,14 @@ const { randomUUID, randomBytes, scryptSync, timingSafeEqual, createHash } = req
 
 const root = __dirname;
 const isVercel = Boolean(process.env.VERCEL);
-const hasBlob = Boolean(process.env.BLOB_READ_WRITE_TOKEN);
+const supabaseUrl = (process.env.SUPABASE_URL || '').trim();
+const supabaseAnonKey = (process.env.SUPABASE_ANON_KEY || '').trim();
+const hasSupabase = Boolean(supabaseUrl && supabaseAnonKey);
+const hasBlob = !hasSupabase && Boolean(process.env.BLOB_READ_WRITE_TOKEN);
 const blobApi = hasBlob ? require('@vercel/blob') : null;
 const dataDir = process.env.QUVIG_DATA_DIR || (isVercel ? '/tmp/quvig-data' : path.join(root, 'data'));
 const dataFile = path.join(dataDir, 'quvig.json');
-if (!hasBlob) fs.mkdirSync(dataDir, { recursive: true });
+if (!hasSupabase && !hasBlob) fs.mkdirSync(dataDir, { recursive: true });
 
 function defaultPhotoFor(p) {
   const text = `${p.category || ''} ${p.name || ''}`.toLowerCase();
@@ -51,6 +54,19 @@ function saveLocal(data) {
 }
 
 async function save(data) {
+  if (hasSupabase) {
+    const res = await fetch(supabaseUrl.replace(/\/$/, '') + '/functions/v1/quvig-store', {
+      method: 'PUT',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': 'Bearer ' + supabaseAnonKey,
+        'apikey': supabaseAnonKey
+      },
+      body: JSON.stringify(data)
+    });
+    if (!res.ok) throw Error('No se pudo guardar en Supabase (' + res.status + ').');
+    return;
+  }
   if (hasBlob) {
     await blobApi.put('quvig.json', JSON.stringify(data), {
       access: 'private',
@@ -80,6 +96,23 @@ function normalizeData(data) {
   return data;
 }
 async function read() {
+  if (hasSupabase) {
+    const res = await fetch(supabaseUrl.replace(/\/$/, '') + '/functions/v1/quvig-store', {
+      method: 'GET',
+      headers: {
+        'Authorization': 'Bearer ' + supabaseAnonKey,
+        'apikey': supabaseAnonKey
+      }
+    });
+    if (!res.ok) throw Error('No se pudo leer desde Supabase (' + res.status + ').');
+    const payload = await res.json();
+    if (payload && payload.exists && payload.data) {
+      return normalizeData(payload.data);
+    }
+    const initial = seedData();
+    await save(initial);
+    return normalizeData(initial);
+  }
   if (hasBlob) {
     try {
       const result = await blobApi.get('quvig.json', { access: 'private', useCache: false });
