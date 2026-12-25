@@ -235,8 +235,14 @@ function updateCustomerCart(){
     holder.innerHTML=itemCount?'<button type="button" class="floating-cart-btn" data-open-cart><span>🛒 Carrito</span><span class="floating-cart-count">'+itemCount+'</span><b>'+money(total)+'</b></button>':'';
   }
   if(badge) badge.textContent=itemCount+(itemCount===1?' ítem':' ítems');
-  const lines=[...customerCart].map(([id,qty])=>{const p=products.find(x=>x.id===id);if(!p)return '';const weighted=isWeighted(p),price=priceOf(p),amount=Math.round(price*qty*100)/100;return '<article class="customer-cart-line"><div><b>'+escapeHtml(p.name)+'</b><small>'+ (weighted?Math.round(qty*1000).toLocaleString('es-AR')+' g · '+money(price)+'/kg':money(price)+'/unidad')+'</small></div><strong>'+money(amount)+'</strong><div class="customer-cart-actions"><div class="customer-stepper"><button type="button" data-customer-step="-1" data-id="'+escapeHtml(id)+'" aria-label="Quitar una cantidad">−</button><span>'+(weighted?Math.round(qty*1000)+' g':qty)+'</span><button type="button" data-customer-step="1" data-id="'+escapeHtml(id)+'" aria-label="Agregar una cantidad">+</button></div><button type="button" class="customer-remove" data-customer-remove="'+escapeHtml(id)+'">Quitar</button></div></article>';}).join('');
-  if(modalBody) modalBody.innerHTML=itemCount?lines:'<p class="empty">Tu carrito está vacío.</p>';
+  const lines=[...customerCart].map(([id,qty])=>{const p=products.find(x=>x.id===id);if(!p)return '';const weighted=isWeighted(p),price=priceOf(p),amount=Math.round(price*qty*100)/100;return '<article class="customer-cart-line"><div><b>'+escapeHtml(p.name)+'</b><small>'+ (weighted?Math.round(qty*1000).toLocaleString('es-AR')+' g · '+money(price)+'/kg':money(price)+' / un.')+'</small></div><strong>'+money(amount)+'</strong><div class="customer-cart-actions"><div class="customer-stepper"><button type="button" data-customer-step="-1" data-id="'+escapeHtml(id)+'" aria-label="Quitar una cantidad">−</button>'+(weighted?'<span>'+Math.round(qty*1000)+' g</span>':'<input class="customer-qty-input" type="number" min="1" step="1" value="'+qty+'" data-customer-qty="'+escapeHtml(id)+'" aria-label="Cantidad">')+'<button type="button" data-customer-step="1" data-id="'+escapeHtml(id)+'" aria-label="Agregar una cantidad">+</button></div><button type="button" class="customer-remove" data-customer-remove="'+escapeHtml(id)+'">Quitar</button></div></article>';}).join('');
+  if(modalBody) modalBody.innerHTML=itemCount?'<div class="cart-sheet-head"><span>Producto</span><span>Subtotal</span></div>'+lines:'<p class="empty">Tu carrito está vacío.</p>';
+  modalBody?.querySelectorAll('[data-customer-qty]').forEach(inp=>inp.addEventListener('change',e=>{
+    const id=e.target.dataset.customerQty, p=products.find(x=>x.id===id); if(!p)return;
+    const val=Math.max(1,Math.round(Number(e.target.value)||1));
+    if(p.stock!==null&&val>p.stock){toast('Stock insuficiente.');e.target.value=customerCart.get(id)||1;return;}
+    customerCart.set(id,val); saveCustomerCart(); updateCustomerCart();
+  }));
   if(modalFooter){
     const prof=savedCustomerProfile();
     const curPay=['Efectivo','Transferencia','Fiado'].includes(prof.payment)?prof.payment:'Efectivo';
@@ -1136,12 +1142,14 @@ function splitVoiceClauses(text){
 }
 function parseVoiceSegment(segment){
   let text=norm(segment).replace(/(\d+)\s*(litro|litros|lt|lts|l)\b/g,'$1l').replace(/(\d+)\s*(kilo|kilos|kg)\b/g,'$1kg').replace(/(\d+)\s*(gramo|gramos|gr|g)\b/g,'$1g').replace(/(\d+)\s*(ml|cc)\b/g,'$1ml');
+  text=text.replace(/\bde\s+medio\b/g,'500ml').replace(/\bmedio\s+litro\b/g,'500ml');
   const rawTokens=text.split(/\s+/).filter(Boolean);
   let qty=1, massKg=0;
   for(let i=0;i<rawTokens.length;i++){
-    const t=rawTokens[i];
-    if(voiceNumbers[t]){qty=voiceNumbers[t];continue;}
-    if(/^\d+$/.test(t)&&Number(t)>0&&Number(t)<=50){qty=Number(t);continue;}
+    const t=rawTokens[i], prev=rawTokens[i-1]||'', next=rawTokens[i+1]||'';
+    const isSizeToken = prev==='de' || /^(l|lt|lts|litro|litros|ml|cc|g|gr|kg|kilo|kilos)$/.test(next);
+    if(!isSizeToken && voiceNumbers[t]){qty=voiceNumbers[t];continue;}
+    if(!isSizeToken && /^\d+$/.test(t)&&Number(t)>0&&Number(t)<=24){qty=Number(t);continue;}
     const g=t.match(/^(\d+)g$/); if(g){massKg=Number(g[1])/1000;continue;}
     const k=t.match(/^(\d+(?:[.,]\d+)?)kg$/); if(k){massKg=Number(k[1].replace(',','.'));continue;}
     if(t==='medio'&&rawTokens[i+1]==='kilo'){massKg=0.5;}
@@ -1156,7 +1164,7 @@ function parseVoiceSegment(segment){
     const hayWords=(nameN+' '+brandN+' '+sizeN+' '+catN).split(/\s+/).filter(Boolean);
     let score=0, matchedTokens=0;
     for(const tok of tokens){
-      if(sizeN&&tok===sizeN){score+=18;matchedTokens++;continue;}
+      if(sizeN&&(tok===sizeN||(tok==='500ml'&&/500\s*ml|0[.,]5\s*l|lata/.test(sizeN+nameN)))){score+=18;matchedTokens++;continue;}
       if(nameN.includes(tok)){score+=12;matchedTokens++;continue;}
       if(brandN&&brandN.includes(tok)){score+=10;matchedTokens++;continue;}
       if(hayWords.some(w=>fuzzyTokenMatch(tok,w))){score+=6;matchedTokens++;}
@@ -1167,7 +1175,7 @@ function parseVoiceSegment(segment){
     if(score>bestScore){bestScore=score;best=p;}
   }
   if(!best||bestScore<10)return null;
-  const finalQty=isWeighted(best)?(massKg>0?massKg:qty):qty;
+  const finalQty=isWeighted(best)?(massKg>0?massKg:qty):Math.max(1,Math.min(24,Math.round(qty)));
   return {product:best,qty:Math.round(finalQty*1000)/1000};
 }
 function parseVoiceOrder(transcript){
@@ -1229,6 +1237,8 @@ function voiceSearch() {
   const startRecognizer=()=>{
     const r=new Speech(); r.lang='es-AR'; r.interimResults=true; r.continuous=true; r.maxAlternatives=3;
     voiceRecognition=r;
+    const processedResults=new Set();
+    let lastFinalHash='';
     r.onstart=()=>{
       const totalItems=mode==='catalogo'?customerCart.size:(carts[mode]?.size||0);
       status(totalItems?'Escuchando ('+totalItems+' en lista)… Seguí pidiendo o decí «envío».':'Escuchando… Pedí todos los productos y decí «envío» o esperá 3 s.');
@@ -1239,12 +1249,13 @@ function voiceSearch() {
       let finalChunk='', interimChunk='';
       for(let i=e.resultIndex;i<e.results.length;i++){
         const text=e.results[i][0]?.transcript||'';
-        if(e.results[i].isFinal) finalChunk+=' '+text;
-        else interimChunk+=' '+text;
+        if(e.results[i].isFinal){
+          if(!processedResults.has(i)){processedResults.add(i);finalChunk+=' '+text;}
+        }else interimChunk+=' '+text;
       }
       const checkText=norm(finalChunk||interimChunk);
       if(/\b(enviar|envio|envia)\b/.test(checkText)){
-        if(finalChunk.trim()) addParsedItems(parseVoiceOrder(finalChunk));
+        if(finalChunk.trim()&&norm(finalChunk)!==lastFinalHash){lastFinalHash=norm(finalChunk);addParsedItems(parseVoiceOrder(finalChunk));}
         finishAndSend();
         return;
       }
@@ -1253,6 +1264,9 @@ function voiceSearch() {
         status('Escuchando: «'+interimChunk.trim()+'»');
       }
       if(finalChunk.trim()){
+        const fn=norm(finalChunk);
+        if(fn===lastFinalHash)return;
+        lastFinalHash=fn;
         const labels=addParsedItems(parseVoiceOrder(finalChunk));
         clearSearchBox();
         if(labels.length){
