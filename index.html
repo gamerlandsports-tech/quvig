@@ -52,7 +52,9 @@
  <dialog id="weightDialog"><form id="weightForm">
   <div class="heading"><h2 id="weightTitle">Ingresar peso</h2><button type="button" data-close="weightDialog">Cerrar</button></div>
   <h3 id="weightName"></h3><p id="weightPrice" class="muted"></p>
-  <label>Peso de la balanza (gramos)<input id="weightInput" type="text" inputmode="numeric" placeholder="Ej. 750" autocomplete="off" required></label>
+  <label>Peso de la balanza (gramos)<input id="weightInput" type="text" inputmode="numeric" placeholder="Ej. 920" autocomplete="off" required></label>
+  <div class="weight-presets" aria-label="Pesos rápidos"><button type="button" data-weight-preset="100">100 g</button><button type="button" data-weight-preset="250">250 g</button><button type="button" data-weight-preset="500">500 g</button><button type="button" data-weight-preset="750">750 g</button><button type="button" data-weight-preset="1000">1 kg</button></div>
+  <p id="weightBreakdown" class="muted"></p>
   <div class="total"><span>Total del producto</span><b id="weightTotal">$ 0</b></div>
   <p id="weightError" class="error" role="status"></p>
   <button id="weightSubmit" class="primary" type="submit">Agregar al pedido</button>

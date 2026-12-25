@@ -279,8 +279,8 @@ function renderAdmin() {
 }
 function adminProducts() {
   const list=products.filter(p=>matches(p,query)&&(!adminCategory||p.category===adminCategory));
-  $('adminProducts').innerHTML='<table><thead><tr><th>Producto</th><th>Rubro</th><th>Presentación</th><th>Precio</th><th>Stock</th><th>Código</th><th></th></tr></thead><tbody>'+
-    list.map(p=>'<tr><td><div class="actions"><img src="'+escapeHtml(p.photo||defaultPhotoFor(p))+'" alt="" style="width:34px;height:34px;object-fit:contain;border-radius:6px;background:#eaf2ef"><div><b>'+escapeHtml(p.name)+'</b><div class="muted">'+(productLabelHtml(p)||'—')+'</div></div></div></td><td><span class="tag">'+escapeHtml(p.category||'Otros')+'</span></td><td>'+presentationBadge(p)+'</td><td>'+(p.offerPrice&&p.offerPrice<p.price?'<del>'+money(p.price)+'</del><br><b>'+money(priceOf(p))+'</b>':'<b>'+money(p.price)+'</b>')+'</td><td>'+(p.stock===null?'Sin seguimiento':p.stock)+'</td><td>'+escapeHtml(p.barcode||'—')+'</td><td><button data-edit="'+escapeHtml(p.id)+'">Editar</button></td></tr>').join('')+'</tbody></table>';
+  $('adminProducts').innerHTML='<table><thead><tr><th>Producto</th><th>Precio</th><th>Editar</th><th>Rubro</th><th>Presentación</th><th>Stock</th><th>Código</th></tr></thead><tbody>'+
+    list.map(p=>'<tr><td><div class="actions"><img src="'+escapeHtml(p.photo||defaultPhotoFor(p))+'" alt="" style="width:34px;height:34px;object-fit:contain;border-radius:6px;background:#eaf2ef"><div><b>'+escapeHtml(p.name)+'</b><div class="muted">'+(productLabelHtml(p)||'—')+'</div></div></div></td><td>'+(p.offerPrice&&p.offerPrice<p.price?'<del>'+money(p.price)+'</del><br><b>'+money(priceOf(p))+'</b>':'<b>'+money(p.price)+'</b>')+(isWeighted(p)?' <small class="muted">/kg</small>':'')+'</td><td><button data-edit="'+escapeHtml(p.id)+'">Editar</button></td><td><span class="tag">'+escapeHtml(p.category||'Otros')+'</span></td><td>'+presentationBadge(p)+'</td><td>'+(p.stock===null?'Sin seguimiento':p.stock)+'</td><td>'+escapeHtml(p.barcode||'—')+'</td></tr>').join('')+'</tbody></table>';
 }
 function saleTable(list) {
   if(!list.length) return '<p class="empty">Todavía no hay ventas para mostrar.</p>';
@@ -360,7 +360,7 @@ function saleResults() {
     terms.some(term=>norm(word).includes(term))?'<mark>'+escapeHtml(word)+'</mark>':escapeHtml(word)
   ).join('');
   const count=terms.length?'<p class="search-count" role="status">'+list.length+' artículos encontrados</p>':'';
-  $('saleResults').innerHTML=count+(list.map(({p})=>'<div class="result"><div><b>'+marked(p.name)+'</b><div>'+presentationBadge(p)+'</div><div class="muted">'+(productLabelHtml(p)?productLabelHtml(p)+' · ':'')+money(priceOf(p))+(p.weighted?' / kg':' / unidad')+'</div></div><button data-add="'+escapeHtml(p.id)+'">+ Agregar</button></div>').join('')||'<p class="empty">No encontramos productos.</p>');
+  $('saleResults').innerHTML=count+(list.map(({p})=>'<div class="result"><div><b>'+marked(p.name)+'</b><div>'+presentationBadge(p)+'</div><div class="muted">'+(productLabelHtml(p)?productLabelHtml(p)+' · ':'')+money(priceOf(p))+(isWeighted(p)?' / kg':' / unidad')+'</div></div><button data-add="'+escapeHtml(p.id)+'">'+(isWeighted(p)?'+ Pesar (g)':'+ Agregar')+'</button></div>').join('')||'<p class="empty">No encontramos productos.</p>');
   $('saleResults').scrollTop=0;
 }
 function renderQuickProducts() {
@@ -445,9 +445,20 @@ function renderShift(data,operator) {
     catch(error){toast(error.message);button.disabled=false;}
   });
 }
+function isWeighted(p) {
+  return Boolean(p && (p.weighted || presentationOf(p) === 'granel'));
+}
+function extractGramsFromQuery(q) {
+  const text=norm(q);
+  const g=text.match(/\b(\d+)\s*(?:g|gr|gramo|gramos)\b/);
+  if(g)return Number(g[1]);
+  const k=text.match(/\b(\d+(?:[.,]\d+)?)\s*(?:kg|kilo|kilos)\b/);
+  if(k)return Math.round(Number(k[1].replace(',','.'))*1000);
+  return 0;
+}
 function addProduct(id) {
   const p=products.find(x=>x.id===id); if(!p) return;
-  if(p.weighted){openWeight(p);return;}
+  if(isWeighted(p)){openWeight(p,false,false,extractGramsFromQuery(query));return;}
   const cart=carts[mode]; const qty=(cart.get(id)||0)+1;
   if(p.stock!==null&&qty>p.stock) {toast('Stock insuficiente.');return;}
   cart.set(id,qty); cartLines(); showOrderAfterAddition(); toast(p.name+' · '+money(priceOf(p)));
@@ -462,24 +473,36 @@ function parseWeight(value) {
   const grams=Number(text);
   return Number.isSafeInteger(grams)&&grams>0&&grams<=100000000?grams/1000:NaN;
 }
-function openWeight(p, resume=false, edit=false) {
+function updateWeightPreview() {
+  const p=products.find(x=>x.id===weightProductId), kg=parseWeight($('weightInput').value);
+  const existing=editingWeight?0:(carts[mode]?.get(weightProductId)||0);
+  const totalKg=Number.isFinite(kg)?existing+kg:existing;
+  $('weightTotal').textContent=money(p&&Number.isFinite(kg)?Math.round(priceOf(p)*totalKg*100)/100:0);
+  if($('weightBreakdown')) {
+    $('weightBreakdown').textContent=p&&Number.isFinite(kg)
+      ? Math.round(kg*1000).toLocaleString('es-AR')+' g ('+kg.toLocaleString('es-AR',{minimumFractionDigits:3,maximumFractionDigits:3})+' kg) × '+money(priceOf(p))+'/kg'
+      : '';
+  }
+  $('weightError').textContent='';
+}
+function openWeight(p, resume=false, edit=false, presetGrams=0) {
   weightProductId=p.id; resumeScannerAfterWeight=resume; editingWeight=edit;
-  $('weightTitle').textContent=edit?'Editar peso':'Ingresar peso';
+  $('weightTitle').textContent=edit?'Editar peso':'Ingresar peso en gramos';
   $('weightSubmit').textContent=edit?'Guardar peso':'Agregar al pedido';
   $('weightName').textContent=p.name;
   const existing=carts[mode]?.get(p.id)||0;
   $('weightPrice').textContent=money(priceOf(p))+' por kg'+(!edit&&existing?' · Ya cargados '+Math.round(existing*1000).toLocaleString('es-AR')+' g':'');
   const kg=edit?(carts[mode]?.get(p.id)||0):0;
-  $('weightInput').value=edit?String(Math.round(kg*1000)):'';
-  $('weightTotal').textContent=money(priceOf(p)*(edit?kg:existing)); $('weightError').textContent='';
-  $('weightDialog').showModal(); $('weightInput').focus(); if(edit)$('weightInput').select();
+  $('weightInput').value=edit?String(Math.round(kg*1000)):(presetGrams>0?String(presetGrams):'');
+  updateWeightPreview();
+  $('weightDialog').showModal(); $('weightInput').focus(); if($('weightInput').value)$('weightInput').select();
 }
-$('weightInput').addEventListener('input',()=>{
-  const p=products.find(x=>x.id===weightProductId), kg=parseWeight($('weightInput').value);
-  const existing=editingWeight?0:(carts[mode]?.get(weightProductId)||0);
-  $('weightTotal').textContent=money(p&&Number.isFinite(kg)?Math.round(priceOf(p)*(existing+kg)*100)/100:0);
-  $('weightError').textContent='';
-});
+$('weightInput').addEventListener('input',updateWeightPreview);
+document.querySelectorAll('[data-weight-preset]').forEach(btn=>btn.addEventListener('click',()=>{
+  $('weightInput').value=btn.dataset.weightPreset;
+  updateWeightPreview();
+  $('weightInput').focus();
+}));
 $('weightForm').addEventListener('submit',e=>{
   e.preventDefault();
   const p=products.find(x=>x.id===weightProductId), kg=parseWeight($('weightInput').value);
@@ -509,10 +532,11 @@ function cartLines() {
     const p=products.find(x=>x.id===id); if(!p)return '';
     total+=Math.round(priceOf(p)*qty*100)/100;
     const safeId=escapeHtml(id);
-    const meta=p.weighted?Math.round(qty*1000).toLocaleString('es-AR')+' g · '+money(priceOf(p))+'/kg':money(priceOf(p))+'/un.';
-    const controls=p.weighted?
-      '<button data-weight-edit="'+safeId+'" title="Editar peso" aria-label="Editar peso">'+cartIcon('edit')+'</button>'+
-      '<button data-weight-add="'+safeId+'" title="Agregar gramos" aria-label="Agregar gramos">'+cartIcon('plus')+'</button>':
+    const weighted=isWeighted(p);
+    const meta=weighted?Math.round(qty*1000).toLocaleString('es-AR')+' g · '+money(priceOf(p))+'/kg':money(priceOf(p))+'/un.';
+    const controls=weighted?
+      '<button data-weight-edit="'+safeId+'" title="Editar gramos" aria-label="Editar gramos">'+Math.round(qty*1000).toLocaleString('es-AR')+' g</button>'+
+      '<button data-weight-add="'+safeId+'" title="Sumar gramos" aria-label="Sumar gramos">+ g</button>':
       '<button data-step="-1" data-id="'+safeId+'" title="Restar unidad" aria-label="Restar unidad">'+cartIcon('minus')+'</button>'+
       '<input class="qty" type="number" min="1" step="1" value="'+qty+'" data-qty="'+safeId+'" aria-label="Cantidad">'+
       '<button data-step="1" data-id="'+safeId+'" title="Sumar unidad" aria-label="Sumar unidad">'+cartIcon('plus')+'</button>';
@@ -819,7 +843,7 @@ document.addEventListener('click',e=>{
   if(b.hasAttribute('data-export')){exportDay();return;}
   if(b.dataset.weightEdit||b.dataset.weightAdd){
     const p=products.find(x=>x.id===(b.dataset.weightEdit||b.dataset.weightAdd));
-    if(p&&p.weighted&&saleModes.includes(mode))openWeight(p,false,Boolean(b.dataset.weightEdit));
+    if(p&&isWeighted(p)&&saleModes.includes(mode))openWeight(p,false,Boolean(b.dataset.weightEdit));
     return;
   }
   if(b.dataset.step && saleModes.includes(mode)){

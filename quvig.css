@@ -21,6 +21,8 @@ main{max-width:1300px;margin:auto;padding:28px 4% 60px}h1,h2,h3,p{margin:0}h1{fo
 .photo-field-actions{display:grid;gap:6px;flex:1;min-width:0}
 .photo-field-actions input[type="file"]{padding:6px;font-size:12px}
 #cameraStatus{margin:10px 0}
+.weight-presets{display:flex;flex-wrap:wrap;gap:6px}
+.weight-presets button{padding:6px 11px;font-size:13px;background:#e7f2ef;border-color:#9eb8b2}
 
 .quantity-controls{display:flex;align-items:center;gap:5px;flex-shrink:0}
 .quantity-controls button{width:36px;height:36px;padding:0;font-size:20px;line-height:1}

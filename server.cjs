@@ -79,14 +79,26 @@ async function save(data) {
   saveLocal(data);
 }
 const presentationTypes = ['granel','fabrica','unidad','sin-clasificar'];
+function isBulkProduct(p) {
+  if (p.weighted) return true;
+  if (String(p.brand || '').toLowerCase() === 'a granel') return true;
+  if (String(p.size || '').toLowerCase() === '1 kg' && ['Verdulería', 'Carnicería', 'Fiambres y quesos', 'A granel'].includes(p.category)) return true;
+  return false;
+}
 function presentationOf(p) {
-  if (presentationTypes.includes(p.presentationType)) return p.presentationType;
-  if (p.weighted) return 'granel';
+  if (presentationTypes.includes(p.presentationType)) {
+    if (p.presentationType === 'sin-clasificar' && isBulkProduct(p)) return 'granel';
+    return p.presentationType;
+  }
+  if (isBulkProduct(p)) return 'granel';
   if (p.barcode || String(p.size || '').toLowerCase()==='envase') return 'fabrica';
   return 'sin-clasificar';
 }
 function normalizeData(data) {
-  data.products=(data.products||[]).map(p=>({...p,presentationType:presentationOf(p),photo:p.photo||defaultPhotoFor(p)}));
+  data.products=(data.products||[]).map(p=>{
+    const presentationType=presentationOf(p);
+    return {...p,presentationType,weighted:presentationType==='granel',photo:p.photo||defaultPhotoFor(p)};
+  });
   data.settings={cashDiscount:Math.max(0,Math.min(100,Number(data.settings?.cashDiscount)||0))};
   data.shifts=Array.isArray(data.shifts)?data.shifts:[];
   data.orders=Array.isArray(data.orders)?data.orders:[];
