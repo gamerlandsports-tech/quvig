@@ -26,6 +26,7 @@ const customerOrderByMode={venta:'',caja:'',vendedor:''};
 const operators = { venta:'Dueño', caja:'Cajero 1', vendedor:(new URLSearchParams(location.search).get('vendedor')||'Vendedor').slice(0,70) };
 let weightProductId = null, resumeScannerAfterWeight = false, editingWeight = false;
 let payment = 'Efectivo', busy = false, toastTimer, cameraStream, cameraReader, cameraTarget = 'sale';
+let cameraTorchTimer = null, cameraNativeTimer = null, cameraTorchOn = false, cameraHasDetected = false;
 let cashierSession = null;
 try{cashierSession=JSON.parse(localStorage.getItem('quvig-cashier-session')||'null');}catch{}
 let cameraProductId = null;
@@ -533,10 +534,37 @@ $('productForm').addEventListener('submit',async e=>{
   try {await api('products',body); await refresh(); $('editor').close(); renderAdmin(); toast('Producto guardado.');}
   catch(error){$('formError').textContent=error.message;}
 });
+function cameraTrack() {
+  return cameraStream?.getVideoTracks?.()[0] || null;
+}
+function updateTorchButton(supported) {
+  const btn = $('cameraTorch');
+  if (!btn) return;
+  btn.hidden = !supported;
+  btn.setAttribute('aria-pressed', String(cameraTorchOn));
+  btn.textContent = cameraTorchOn ? 'Linterna: ON' : 'Linterna';
+}
+async function setTorch(enabled) {
+  const track = cameraTrack();
+  if (!track?.getCapabilities?.().torch) return false;
+  try {
+    await track.applyConstraints({ advanced: [{ torch: enabled }] });
+    cameraTorchOn = enabled;
+    updateTorchButton(true);
+    return true;
+  } catch {
+    return false;
+  }
+}
 function stopCamera() {
+  clearTimeout(cameraTorchTimer); cameraTorchTimer = null;
+  clearInterval(cameraNativeTimer); cameraNativeTimer = null;
+  if (cameraTorchOn) { cameraTrack()?.applyConstraints({ advanced: [{ torch: false }] }).catch(()=>{}); }
+  cameraTorchOn = false; cameraHasDetected = false; updateTorchButton(false);
   cameraReader?.stopContinuousDecode(); cameraReader?.reset(); cameraReader=null;
   cameraStream?.getTracks().forEach(t=>t.stop()); cameraStream=null; $('cameraVideo').srcObject=null;
 }
+$('cameraTorch')?.addEventListener('click', () => { setTorch(!cameraTorchOn); });
 $('cameraDialog').addEventListener('close',stopCamera);
 $('cameraAdd').addEventListener('click',()=>{
   const id=cameraProductId;
@@ -567,26 +595,81 @@ function acceptCameraCode(value) {
   else addCode(value);
 }
 async function startCamera(target) {
-  cameraTarget=target; cameraProductId=null; $('cameraPreview').hidden=true; cameraMessage('Apuntá la cámara al código de barras o QR.'); $('cameraDialog').showModal();
+  cameraTarget=target; cameraProductId=null; cameraHasDetected=false; cameraTorchOn=false; updateTorchButton(false);
+  $('cameraPreview').hidden=true; cameraMessage('Apuntá la cámara al código de barras o QR.'); $('cameraDialog').showModal();
   try {
     if(!window.isSecureContext||!navigator.mediaDevices?.getUserMedia) {
       cameraMessage('La cámara no está disponible en esta dirección.');
       return;
     }
-    const hints=new Map(); hints.set(ZXing.DecodeHintType.TRY_HARDER,true);
-    hints.set(ZXing.DecodeHintType.POSSIBLE_FORMATS,[ZXing.BarcodeFormat.QR_CODE,ZXing.BarcodeFormat.EAN_13,ZXing.BarcodeFormat.EAN_8,ZXing.BarcodeFormat.UPC_A,ZXing.BarcodeFormat.UPC_E,ZXing.BarcodeFormat.CODE_128,ZXing.BarcodeFormat.CODE_39,ZXing.BarcodeFormat.ITF]);
-    cameraReader=new ZXing.BrowserMultiFormatReader(hints,250);
-    cameraStream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1280},height:{ideal:720}}});
+    cameraStream=await navigator.mediaDevices.getUserMedia({
+      video:{facingMode:{ideal:'environment'},width:{ideal:1920},height:{ideal:1080}}
+    });
     if(!$('cameraDialog').open){stopCamera();return;}
-    $('cameraVideo').srcObject=cameraStream; await $('cameraVideo').play();
-    let lastCode='';
-    await cameraReader.decodeFromVideoElementContinuously($('cameraVideo'),(result)=>{
-      if(!$('cameraDialog').open||!result)return;
-      const code=result.getText(); if(!code||code===lastCode)return; lastCode=code;
+    const video=$('cameraVideo');
+    video.srcObject=cameraStream; await video.play();
+
+    const track=cameraTrack();
+    const caps=track?.getCapabilities?.()||{};
+    if(Array.isArray(caps.focusMode)&&caps.focusMode.includes('continuous')){
+      track.applyConstraints({advanced:[{focusMode:'continuous'}]}).catch(()=>{});
+    }
+    const supportsTorch=Boolean(caps.torch);
+    updateTorchButton(supportsTorch);
+    if(supportsTorch){
+      cameraTorchTimer=setTimeout(async()=>{
+        if(!$('cameraDialog').open||cameraHasDetected||cameraTorchOn)return;
+        const ok=await setTorch(true);
+        if(ok&&$('cameraPreview').hidden) cameraMessage('Linterna activada automáticamente para mejorar la lectura.');
+      },3000);
+    }
+
+    let lastCode='', lastCodeAt=0;
+    const onCodeDetected=raw=>{
+      const code=String(raw||'').trim();
+      const now=Date.now();
+      if(!code||(code===lastCode&&now-lastCodeAt<1800))return;
+      lastCode=code; lastCodeAt=now;
+      cameraHasDetected=true;
+      clearTimeout(cameraTorchTimer); cameraTorchTimer=null;
+      navigator.vibrate?.(50);
       if(target==='editor'){acceptCameraCode(code);return;}
       const product=products.find(p=>String(p.barcode||'').trim()===code||String(p.id)===code);
       previewCameraProduct(product);
-    });
+    };
+
+    const wantedFormats=['ean_13','ean_8','upc_a','upc_e','code_128','code_39','itf','qr_code'];
+    let usedNative=false;
+    if('BarcodeDetector' in window){
+      try{
+        const supported=await window.BarcodeDetector.getSupportedFormats();
+        const formats=wantedFormats.filter(f=>supported.includes(f));
+        if(formats.length){
+          const detector=new window.BarcodeDetector({formats});
+          let scanning=false;
+          cameraNativeTimer=setInterval(async()=>{
+            if(!$('cameraDialog').open||scanning||video.readyState<2)return;
+            scanning=true;
+            try{
+              const codes=await detector.detect(video);
+              if(codes.length&&codes[0].rawValue) onCodeDetected(codes[0].rawValue);
+            }catch{}
+            finally{scanning=false;}
+          },120);
+          usedNative=true;
+        }
+      }catch{}
+    }
+
+    if(!usedNative){
+      const hints=new Map(); hints.set(ZXing.DecodeHintType.TRY_HARDER,true);
+      hints.set(ZXing.DecodeHintType.POSSIBLE_FORMATS,[ZXing.BarcodeFormat.QR_CODE,ZXing.BarcodeFormat.EAN_13,ZXing.BarcodeFormat.EAN_8,ZXing.BarcodeFormat.UPC_A,ZXing.BarcodeFormat.UPC_E,ZXing.BarcodeFormat.CODE_128,ZXing.BarcodeFormat.CODE_39,ZXing.BarcodeFormat.ITF]);
+      cameraReader=new ZXing.BrowserMultiFormatReader(hints,120);
+      await cameraReader.decodeFromVideoElementContinuously(video,(result)=>{
+        if(!$('cameraDialog').open||!result)return;
+        onCodeDetected(result.getText());
+      });
+    }
   } catch(e){
     stopCamera();
     const messages={

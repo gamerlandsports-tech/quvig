@@ -32,7 +32,7 @@
   </select></label>
   <p id="formError" class="error"></p><button class="primary" type="submit">Guardar producto</button>
  </form></dialog>
- <dialog id="cameraDialog"><div class="heading"><h2>Scanner</h2><button type="button" data-close="cameraDialog">Cerrar</button></div>
+ <dialog id="cameraDialog"><div class="heading"><h2>Scanner</h2><div class="camera-actions"><button id="cameraTorch" type="button" hidden aria-pressed="false">Linterna</button><button type="button" data-close="cameraDialog">Cerrar</button></div></div>
   <div class="scan-view"><video id="cameraVideo" autoplay playsinline muted></video><div class="scan-guide" aria-hidden="true"></div></div>
   <p id="cameraStatus" class="muted" role="status" hidden></p>
   <section id="cameraPreview" class="camera-preview" hidden aria-live="polite">
