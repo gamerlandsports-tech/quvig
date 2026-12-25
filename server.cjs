@@ -6,28 +6,61 @@ const { randomUUID, randomBytes, scryptSync, timingSafeEqual, createHash } = req
 
 const root = __dirname;
 const isVercel = Boolean(process.env.VERCEL);
+const hasBlob = Boolean(process.env.BLOB_READ_WRITE_TOKEN);
+const blobApi = hasBlob ? require('@vercel/blob') : null;
 const dataDir = process.env.QUVIG_DATA_DIR || (isVercel ? '/tmp/quvig-data' : path.join(root, 'data'));
 const dataFile = path.join(dataDir, 'quvig.json');
-fs.mkdirSync(dataDir, { recursive: true });
-function save(data) {
+if (!hasBlob) fs.mkdirSync(dataDir, { recursive: true });
+
+function defaultPhotoFor(p) {
+  const text = `${p.category || ''} ${p.name || ''}`.toLowerCase();
+  if (/bebida|gaseosa|agua|jugo|cerveza|vino|soda|energizante/.test(text)) return '/rubros/bebidas.png';
+  if (/limpieza|detergente|lavandina|desinfectante|esponja|trapo|escoba/.test(text)) return '/rubros/limpieza.png';
+  if (/verduler|fruta|verdura|papa|tomate|cebolla|banana|manzana|naranja|lechuga/.test(text)) return '/rubros/verduleria.png';
+  if (/helado|congelado|palito|bombón helado/.test(text)) return '/rubros/helados.png';
+  if (/lácteo|lacteo|leche|yogur|queso|manteca|crema|dulce de leche/.test(text)) return '/rubros/lacteos.png';
+  if (/carnic|carne|pollo|cerdo|asado|fiambre|jamón|salame|salchicha/.test(text)) return '/rubros/carniceria.png';
+  return '/rubros/almacen.png';
+}
+
+function seedData() {
+  const source = fs.readFileSync(path.join(root, 'catalog.js'), 'utf8');
+  const original = JSON.parse(source.slice(source.indexOf('['), source.lastIndexOf(']') + 1));
+  const usedCodes = new Set();
+  return {
+    products: original.map(p => {
+      const sourceCode = String(p.source || '').match(/openfoodfacts\.org\/product\/(\d{8,14})(?:\/|$)/)?.[1] || '';
+      const barcode = sourceCode && !usedCodes.has(sourceCode) ? sourceCode : '';
+      if (barcode) usedCodes.add(barcode);
+      const photo = p.photo ? '/fotos/' + (p.photoId || p.id) + '.jpg' : defaultPhotoFor(p);
+      return {
+        id: p.id, name: p.name, brand: p.brand || '', size: p.size || '',
+        category: p.category || 'Otros', price: p.price, barcode, stock: null,
+        weighted: Boolean(p.weighted), photo
+      };
+    }),
+    sales: []
+  };
+}
+
+function saveLocal(data) {
+  fs.mkdirSync(dataDir, { recursive: true });
   const temp = dataFile + '.tmp';
   fs.writeFileSync(temp, JSON.stringify(data, null, 2));
   fs.renameSync(temp, dataFile);
 }
-if (!fs.existsSync(dataFile)) {
-  const source = fs.readFileSync(path.join(root, 'catalog.js'), 'utf8');
-  const original = JSON.parse(source.slice(source.indexOf('['), source.lastIndexOf(']') + 1));
-  const usedCodes = new Set();
-  save({ products: original.map(p => {
-    const sourceCode = String(p.source || '').match(/openfoodfacts\.org\/product\/(\d{8,14})(?:\/|$)/)?.[1] || '';
-    const barcode = sourceCode && !usedCodes.has(sourceCode) ? sourceCode : '';
-    if (barcode) usedCodes.add(barcode);
-    return {
-    id: p.id, name: p.name, brand: p.brand || '', size: p.size || '',
-    category: p.category || 'Otros', price: p.price, barcode, stock: null,
-    weighted: Boolean(p.weighted), photo: p.photo ? '/fotos/' + (p.photoId || p.id) + '.jpg' : ''
-    };
-  }), sales: [] });
+
+async function save(data) {
+  if (hasBlob) {
+    await blobApi.put('quvig.json', JSON.stringify(data), {
+      access: 'private',
+      addRandomSuffix: false,
+      allowOverwrite: true,
+      contentType: 'application/json'
+    });
+    return;
+  }
+  saveLocal(data);
 }
 const presentationTypes = ['granel','fabrica','unidad','sin-clasificar'];
 function presentationOf(p) {
@@ -36,9 +69,8 @@ function presentationOf(p) {
   if (p.barcode || String(p.size || '').toLowerCase()==='envase') return 'fabrica';
   return 'sin-clasificar';
 }
-const read = () => {
-  const data=JSON.parse(fs.readFileSync(dataFile, 'utf8'));
-  data.products=data.products.map(p=>({...p,presentationType:presentationOf(p)}));
+function normalizeData(data) {
+  data.products=(data.products||[]).map(p=>({...p,presentationType:presentationOf(p),photo:p.photo||defaultPhotoFor(p)}));
   data.settings={cashDiscount:Math.max(0,Math.min(100,Number(data.settings?.cashDiscount)||0))};
   data.shifts=Array.isArray(data.shifts)?data.shifts:[];
   data.orders=Array.isArray(data.orders)?data.orders:[];
@@ -46,7 +78,25 @@ const read = () => {
   data.cashiers=Array.isArray(data.cashiers)?data.cashiers:[];
   data.cashierSessions=Array.isArray(data.cashierSessions)?data.cashierSessions:[];
   return data;
-};
+}
+async function read() {
+  if (hasBlob) {
+    try {
+      const result = await blobApi.get('quvig.json', { access: 'private', useCache: false });
+      if (result && result.statusCode === 200) {
+        const text = await new Response(result.stream).text();
+        return normalizeData(JSON.parse(text));
+      }
+    } catch (e) {
+      if (e?.name !== 'BlobNotFoundError' && !/not found/i.test(String(e?.message || ''))) throw e;
+    }
+    const initial = seedData();
+    await save(initial);
+    return normalizeData(initial);
+  }
+  if (!fs.existsSync(dataFile)) saveLocal(seedData());
+  return normalizeData(JSON.parse(fs.readFileSync(dataFile, 'utf8')));
+}
 const roundMoney=n=>Math.round(n*100)/100;
 function registerFor(data,id) {
   if(!id)return null;
@@ -107,13 +157,15 @@ function productFields(body) {
   const offerPrice=body.offerPrice===''||body.offerPrice==null?null:Number(body.offerPrice);
   if (!name || !Number.isFinite(price) || price <= 0 || (stock !== null && (!Number.isFinite(stock) || stock < 0)) || (offerPrice!==null&&(!Number.isFinite(offerPrice)||offerPrice<=0||offerPrice>=price))) throw Error('Ingresá nombre y precios válidos. El precio de oferta debe ser menor al precio normal.');
   const presentationType=presentationTypes.includes(body.presentationType)?body.presentationType:(body.weighted?'granel':'sin-clasificar');
+  const rawPhoto=typeof body.photo==='string'?body.photo.trim():'';
+  const photo=rawPhoto&&(/^(\/fotos\/|\/rubros\/|data:image\/(png|jpeg|webp);base64,)/.test(rawPhoto))&&rawPhoto.length<=700000?rawPhoto:'';
   return { name: name.slice(0, 120), brand: String(body.brand || '').trim().slice(0, 80),
     size: String(body.size || '').trim().slice(0, 40), category: String(body.category || 'Otros').trim().slice(0, 60),
-    price: Math.round(price * 100) / 100, offerPrice:offerPrice===null?null:Math.round(offerPrice*100)/100, stock, barcode: String(body.barcode || '').trim().slice(0, 100), presentationType, weighted: presentationType==='granel' };
+    price: Math.round(price * 100) / 100, offerPrice:offerPrice===null?null:Math.round(offerPrice*100)/100, stock, barcode: String(body.barcode || '').trim().slice(0, 100), presentationType, weighted: presentationType==='granel', photo };
 }
 async function bodyOf(req) {
   let body = '';
-  for await (const chunk of req) { body += chunk; if (body.length > 1000000) throw Error('Solicitud demasiado grande.'); }
+  for await (const chunk of req) { body += chunk; if (body.length > 3000000) throw Error('Solicitud demasiado grande.'); }
   return JSON.parse(body || '{}');
 }
 const mime = { '.html':'text/html; charset=utf-8', '.js':'text/javascript; charset=utf-8', '.css':'text/css; charset=utf-8', '.jpg':'image/jpeg', '.svg':'image/svg+xml', '.png':'image/png' };
@@ -121,18 +173,18 @@ const handleRequest=async (req, res) => {
   try {
     const url = new URL(req.url, 'http://localhost');
     const route = url.pathname;
-    if(route==='/api/cashiers'&&req.method==='GET')return send(res,200,read().cashiers.map(({pinSalt,pinHash,...c})=>c));
+    if(route==='/api/cashiers'&&req.method==='GET')return send(res,200,(await read()).cashiers.map(({pinSalt,pinHash,...c})=>c));
     if(route==='/api/cashiers'&&req.method==='POST'){
-      const body=await bodyOf(req),data=read(),name=String(body.name||'').trim().slice(0,70),username=String(body.username||'').trim().toLowerCase().slice(0,40),pin=String(body.pin||'');
+      const body=await bodyOf(req),data=await read(),name=String(body.name||'').trim().slice(0,70),username=String(body.username||'').trim().toLowerCase().slice(0,40),pin=String(body.pin||'');
       if(!name||!username||!/^\d{4,8}$/.test(pin))throw Error('Ingresá nombre, usuario y PIN de 4 a 8 dígitos.');
       if(data.cashiers.some(c=>c.username===username))throw Error('Ese usuario ya existe.');
       const register=registerFor(data,body.registerId);if(!register)throw Error('Elegí una caja para el cajero.');
       const pinSalt=randomBytes(16).toString('hex'),pinHash=scryptSync(pin,pinSalt,64).toString('hex');
       const cashier={id:randomUUID(),name,username,pinSalt,pinHash,registerId:register.id,active:true,createdAt:new Date().toISOString()};
-      data.cashiers.push(cashier);save(data);const {pinSalt:salt,pinHash:hash,...safe}=cashier;return send(res,201,safe);
+      data.cashiers.push(cashier);await save(data);const {pinSalt:salt,pinHash:hash,...safe}=cashier;return send(res,201,safe);
     }
     if(route==='/api/cashiers/login'&&req.method==='POST'){
-      const body=await bodyOf(req),data=read(),username=String(body.username||'').trim().toLowerCase(),cashier=data.cashiers.find(c=>c.username===username&&c.active);
+      const body=await bodyOf(req),data=await read(),username=String(body.username||'').trim().toLowerCase(),cashier=data.cashiers.find(c=>c.username===username&&c.active);
       if(!cashier)throw Error('Usuario o PIN incorrecto.');
       const pin=String(body.pin||''),candidate=scryptSync(pin,cashier.pinSalt,64),stored=Buffer.from(cashier.pinHash,'hex');
       if(stored.length!==candidate.length||!timingSafeEqual(stored,candidate))throw Error('Usuario o PIN incorrecto.');
@@ -142,28 +194,28 @@ const handleRequest=async (req, res) => {
       }
       const shift=openShift(data,cashier.name,register?.openingCash||0,register);shift.cashierId=cashier.id;shift.cashierUsername=cashier.username;
       const token=randomBytes(32).toString('hex'),session={id:randomUUID(),cashierId:cashier.id,shiftId:shift.id,startedAt:shift.startedAt,tokenHash:tokenHash(token),endedAt:null};
-      data.cashierSessions.push(session);save(data);return send(res,200,{token,cashier:{id:cashier.id,name:cashier.name,username:cashier.username,registerId:cashier.registerId},shiftId:shift.id,startedAt:session.startedAt});
+      data.cashierSessions.push(session);await save(data);return send(res,200,{token,cashier:{id:cashier.id,name:cashier.name,username:cashier.username,registerId:cashier.registerId},shiftId:shift.id,startedAt:session.startedAt});
     }
     if(route==='/api/cashiers/session'&&req.method==='GET'){
-      const data=read(),session=activeCashierSession(req,data);if(!session)return send(res,401,{error:'La sesión de cajero terminó. Iniciá sesión otra vez.'});
+      const data=await read(),session=activeCashierSession(req,data);if(!session)return send(res,401,{error:'La sesión de cajero terminó. Iniciá sesión otra vez.'});
       const cashier=data.cashiers.find(c=>c.id===session.cashierId),shift=data.shifts.find(s=>s.id===session.shiftId);if(!cashier||!shift)return send(res,401,{error:'No se encontró el turno del cajero.'});
       return send(res,200,{cashier:{id:cashier.id,name:cashier.name,username:cashier.username,registerId:cashier.registerId},shiftId:shift.id,startedAt:session.startedAt});
     }
     if(route==='/api/cashiers/logout'&&req.method==='POST'){
-      const data=read(),session=activeCashierSession(req,data);if(!session)return send(res,401,{error:'La sesión de cajero ya está cerrada.'});
+      const data=await read(),session=activeCashierSession(req,data);if(!session)return send(res,401,{error:'La sesión de cajero ya está cerrada.'});
       const endedAt=new Date().toISOString(),shift=data.shifts.find(s=>s.id===session.shiftId);if(shift&&!shift.endedAt){shift.endedAt=endedAt;shift.endedBy='logout';shift.countedCash=shiftSummary(data,shift).expectedCash;shift.difference=0;}
-      session.endedAt=endedAt;save(data);return send(res,200,{endedAt});
+      session.endedAt=endedAt;await save(data);return send(res,200,{endedAt});
     }
     if(route==='/api/cashiers/attendance'&&req.method==='GET'){
-      const data=read(),date=url.searchParams.get('date')||new Date().toISOString().slice(0,10);
+      const data=await read(),date=url.searchParams.get('date')||new Date().toISOString().slice(0,10);
       return send(res,200,data.shifts.filter(s=>s.cashierId&&s.startedAt.slice(0,10)===date).map(s=>({cashierId:s.cashierId,name:s.operator,username:s.cashierUsername,startedAt:s.startedAt,endedAt:s.endedAt||null,registerName:s.registerName,shiftId:s.id})).sort((a,b)=>a.startedAt.localeCompare(b.startedAt)));
     }
-    if (route === '/api/products' && req.method === 'GET') return send(res, 200, read().products);
-    if (route === '/api/sales' && req.method === 'GET') return send(res, 200, read().sales);
-    if (route === '/api/settings' && req.method === 'GET') return send(res, 200, read().settings);
-    if (route === '/api/registers' && req.method === 'GET') return send(res,200,read().registers);
+    if (route === '/api/products' && req.method === 'GET') return send(res, 200, (await read()).products);
+    if (route === '/api/sales' && req.method === 'GET') return send(res, 200, (await read()).sales);
+    if (route === '/api/settings' && req.method === 'GET') return send(res, 200, (await read()).settings);
+    if (route === '/api/registers' && req.method === 'GET') return send(res,200,(await read()).registers);
     if (route === '/api/registers' && req.method === 'POST') {
-      const body=await bodyOf(req), data=read(), name=String(body.name||'').trim().slice(0,70);
+      const body=await bodyOf(req), data=await read(), name=String(body.name||'').trim().slice(0,70);
       const openingCash=cashValue(body.openingCash);
       if(!name)throw Error('Ingresá un nombre para la caja.');
       const existing=body.id?data.registers.find(r=>r.id===body.id):null;
@@ -171,10 +223,10 @@ const handleRequest=async (req, res) => {
       if(data.registers.some(r=>r.name.toLowerCase()===name.toLowerCase()&&r.id!==body.id))throw Error('Ya existe una caja con ese nombre.');
       const register=existing?Object.assign(existing,{name,openingCash}):{id:randomUUID(),name,openingCash};
       if(!existing)data.registers.push(register);
-      save(data); return send(res,200,register);
+      await save(data); return send(res,200,register);
     }
     if (route === '/api/client-link' && req.method === 'GET') {
-      const data=read(), register=registerFor(data,url.searchParams.get('registerId'));
+      const data=await read(), register=registerFor(data,url.searchParams.get('registerId'));
       const host=String(req.headers.host||'127.0.0.1'), requestedHost=host.replace(/^\[|\]$/g,'').split(':')[0];
       let linkHost=requestedHost;
       if(['localhost','127.0.0.1','::1'].includes(requestedHost)){
@@ -187,9 +239,9 @@ const handleRequest=async (req, res) => {
       const link=new URL(base+'/'); link.searchParams.set('caja',register.id); link.hash='catalogo';
       return send(res,200,{url:link.toString(),register});
     }
-    if (route === '/api/orders' && req.method === 'GET') return send(res,200,read().orders.filter(o=>['pending','taken'].includes(o.status)).sort((a,b)=>b.createdAt.localeCompare(a.createdAt)));
+    if (route === '/api/orders' && req.method === 'GET') return send(res,200,(await read()).orders.filter(o=>['pending','taken'].includes(o.status)).sort((a,b)=>b.createdAt.localeCompare(a.createdAt)));
     if (route === '/api/orders' && req.method === 'POST') {
-      const body=await bodyOf(req), data=read(), type=body.type==='delivery'?'delivery':'local';
+      const body=await bodyOf(req), data=await read(), type=body.type==='delivery'?'delivery':'local';
       if(!Array.isArray(body.lines)||!body.lines.length)throw Error('El pedido está vacío.');
       const customer=String(body.customer||'').trim().slice(0,80), phone=String(body.phone||'').trim().slice(0,40), address=String(body.address||'').trim().slice(0,180), notes=String(body.notes||'').trim().slice(0,300);
       if(!customer)throw Error('Ingresá el nombre para identificar el pedido.');
@@ -201,30 +253,30 @@ const handleRequest=async (req, res) => {
       const lines=[];
       for(const [id,qty] of quantities){const p=data.products.find(x=>x.id===id);if(!p)throw Error('Producto inexistente.');if(!p.weighted&&!Number.isInteger(qty))throw Error('Este producto se vende por unidad: '+p.name);if(p.stock!==null&&qty>p.stock)throw Error('Stock insuficiente: '+p.name);const price=p.offerPrice&&p.offerPrice<p.price?p.offerPrice:p.price;lines.push({id,name:p.name,size:p.size,qty,price,subtotal:roundMoney(price*qty)});}
       const order={id:randomUUID(),createdAt:new Date().toISOString(),type,customer,phone,address,notes,registerId:register?.id||null,registerName:register?.name||null,status:'pending',lines,total:roundMoney(lines.reduce((n,l)=>n+l.subtotal,0))};
-      data.orders.push(order);save(data);return send(res,201,order);
+      data.orders.push(order);await save(data);return send(res,201,order);
     }
     const takeOrder=route.match(/^\/api\/orders\/([a-f0-9-]+)\/take$/i);
     if(takeOrder&&req.method==='POST'){
-      const body=await bodyOf(req),data=read(),order=data.orders.find(o=>o.id===takeOrder[1]);if(!order)throw Error('Pedido inexistente.');
+      const body=await bodyOf(req),data=await read(),order=data.orders.find(o=>o.id===takeOrder[1]);if(!order)throw Error('Pedido inexistente.');
       const operator=operatorName(body.operator),register=registerFor(data,body.registerId);
       if(order.registerId&&register?.id!==order.registerId)throw Error('Este pedido está asignado a otra caja.');
       if(order.status==='taken'&&order.assignedOperator!==operator)throw Error('Otro vendedor ya tomó este pedido.');
-      order.status='taken';order.assignedOperator=operator;order.assignedRegisterId=register?.id||null;order.takenAt=order.takenAt||new Date().toISOString();save(data);return send(res,200,order);
+      order.status='taken';order.assignedOperator=operator;order.assignedRegisterId=register?.id||null;order.takenAt=order.takenAt||new Date().toISOString();await save(data);return send(res,200,order);
     }
     const releaseOrder=route.match(/^\/api\/orders\/([a-f0-9-]+)\/release$/i);
     if(releaseOrder&&req.method==='POST'){
-      const body=await bodyOf(req),data=read(),order=data.orders.find(o=>o.id===releaseOrder[1]);if(!order)throw Error('Pedido inexistente.');
+      const body=await bodyOf(req),data=await read(),order=data.orders.find(o=>o.id===releaseOrder[1]);if(!order)throw Error('Pedido inexistente.');
       if(order.status!=='taken'||order.assignedOperator!==operatorName(body.operator))throw Error('Solo el vendedor que tomó el pedido puede devolverlo a la cola.');
-      order.status='pending';delete order.assignedOperator;delete order.assignedRegisterId;delete order.takenAt;save(data);return send(res,200,order);
+      order.status='pending';delete order.assignedOperator;delete order.assignedRegisterId;delete order.takenAt;await save(data);return send(res,200,order);
     }
     if (route === '/api/popular' && req.method === 'GET') {
-      const data=read(), counts=new Map();
+      const data=await read(), counts=new Map();
       for(const s of data.sales) for(const id of new Set(s.lines.map(l=>l.id))) counts.set(id,(counts.get(id)||0)+1);
       const ids=[...counts].sort((a,b)=>b[1]-a[1]).filter(([id])=>data.products.some(p=>p.id===id)).slice(0,12).map(([id])=>id);
       return send(res,200,{ids});
     }
     if (route === '/api/shifts' && req.method === 'GET') {
-      const operator=operatorName(url.searchParams.get('operator')), data=read();
+      const operator=operatorName(url.searchParams.get('operator')), data=await read();
       const register=registerFor(data,url.searchParams.get('registerId'));
       const closed=data.shifts.filter(s=>(register?s.registerId===register.id:!s.registerId&&s.operator===operator)&&s.endedAt).at(-1);
       const today=new Date().toDateString();
@@ -234,20 +286,20 @@ const handleRequest=async (req, res) => {
       return send(res,200,{register,active:shiftSummary(data,shiftFor(data,operator,register)),lastClosed:shiftSummary(data,closed),unassignedToday});
     }
     if (route === '/api/shifts/open' && req.method === 'POST') {
-      const body=await bodyOf(req), operator=operatorName(body.operator), data=read(), register=registerFor(data,body.registerId);
+      const body=await bodyOf(req), operator=operatorName(body.operator), data=await read(), register=registerFor(data,body.registerId);
       const openingCash=cashValue(body.openingCash??register?.openingCash??0);
       if(shiftFor(data,operator,register))throw Error('Ya hay un turno abierto para esta caja.');
-      const shift=openShift(data,operator,openingCash,register); save(data); return send(res,200,shiftSummary(data,shift));
+      const shift=openShift(data,operator,openingCash,register); await save(data); return send(res,200,shiftSummary(data,shift));
     }
     if (route === '/api/shifts/close' && req.method === 'POST') {
-      const body=await bodyOf(req), operator=operatorName(body.operator), countedCash=cashValue(body.countedCash), data=read();
+      const body=await bodyOf(req), operator=operatorName(body.operator), countedCash=cashValue(body.countedCash), data=await read();
       const register=registerFor(data,body.registerId), shift=shiftFor(data,operator,register); if(!shift)throw Error('No hay un turno abierto.');
       const expected=shiftSummary(data,shift).expectedCash;
       Object.assign(shift,{endedAt:new Date().toISOString(),countedCash,difference:roundMoney(countedCash-expected)});
-      save(data); return send(res,200,shiftSummary(data,shift));
+      await save(data); return send(res,200,shiftSummary(data,shift));
     }
     if (route === '/api/shifts/movement' && req.method === 'POST') {
-      const body=await bodyOf(req), operator=operatorName(body.operator), data=read(), register=registerFor(data,body.registerId);
+      const body=await bodyOf(req), operator=operatorName(body.operator), data=await read(), register=registerFor(data,body.registerId);
       const shift=shiftFor(data,operator,register);
       if(!shift)throw Error('Primero iniciá el turno.');
       const amount=cashValue(body.amount), reason=String(body.reason||'').trim().slice(0,160);
@@ -255,25 +307,26 @@ const handleRequest=async (req, res) => {
       if(body.type==='retiro'&&amount>shiftSummary(data,shift).expectedCash)throw Error('El retiro supera el efectivo esperado.');
       shift.movements=shift.movements||[];
       shift.movements.push({id:randomUUID(),date:new Date().toISOString(),operator,type:body.type,amount,reason});
-      save(data); return send(res,200,shiftSummary(data,shift));
+      await save(data); return send(res,200,shiftSummary(data,shift));
     }
     if (route === '/api/settings' && req.method === 'POST') {
       const body=await bodyOf(req), value=Number(body.cashDiscount);
       if(body.cashDiscount===''||body.cashDiscount==null||!Number.isFinite(value)||value<0||value>100) throw Error('Ingresá un porcentaje entre 0 y 100.');
-      const data=read(); data.settings.cashDiscount=Math.round(value*100)/100;
-      save(data); return send(res, 200, data.settings);
+      const data=await read(); data.settings.cashDiscount=Math.round(value*100)/100;
+      await save(data); return send(res, 200, data.settings);
     }
     if (route === '/api/products' && req.method === 'POST') {
-      const body = await bodyOf(req), fields = productFields(body), data = read();
+      const body = await bodyOf(req), fields = productFields(body), data = await read();
       const existing = body.id && data.products.find(p => p.id === body.id);
       if (body.id && !existing) throw Error('Producto inexistente.');
       if (fields.barcode && data.products.some(p => p.barcode === fields.barcode && p.id !== body.id)) throw Error('Ese código ya pertenece a otro producto.');
-      const product = existing ? Object.assign(existing, fields) : { id: randomUUID(), ...fields, photo: '' };
+      if (!fields.photo) fields.photo = existing?.photo || defaultPhotoFor(fields);
+      const product = existing ? Object.assign(existing, fields) : { id: randomUUID(), ...fields };
       if (!existing) data.products.push(product);
-      save(data); return send(res, 200, product);
+      await save(data); return send(res, 200, product);
     }
     if (route === '/api/sales' && req.method === 'POST') {
-      const body = await bodyOf(req), data = read();
+      const body = await bodyOf(req), data = await read();
       if (!Array.isArray(body.lines) || !body.lines.length) throw Error('La venta está vacía.');
       const customerOrder=body.orderId?data.orders.find(o=>o.id===body.orderId):null;
       if(body.orderId&&!customerOrder)throw Error('El pedido del cliente ya no está disponible.');
@@ -305,11 +358,11 @@ const handleRequest=async (req, res) => {
         subtotal, discountPercent, discountAmount, total:Math.round((subtotal-discountAmount)*100)/100 };
       for (const [id, qty] of quantities) { const p = data.products.find(x => x.id === id); if (p.stock !== null) p.stock = Math.round((p.stock - qty) * 1000) / 1000; }
       if(customerOrder){customerOrder.status='completed';customerOrder.saleId=sale.id;customerOrder.completedAt=sale.date;}
-      data.sales.push(sale); save(data); return send(res, 201, sale);
+      data.sales.push(sale); await save(data); return send(res, 201, sale);
     }
     if (route.startsWith('/api/')) return send(res, 404, { error: 'Ruta inexistente.' });
     const relative = route === '/' ? 'index.html' : decodeURIComponent(route.slice(1));
-    if (!['index.html','quvig.js','quvig.css','quvig-mark.svg','hero-market.svg','zxing.min.js'].includes(relative) && !/^fotos\/[a-zA-Z0-9_-]+\.jpg$/.test(relative)) { res.writeHead(404); return res.end(); }
+    if (!['index.html','quvig.js','quvig.css','quvig-mark.svg','hero-market.svg','zxing.min.js'].includes(relative) && !/^fotos\/[a-zA-Z0-9_-]+\.jpg$/.test(relative) && !/^rubros\/[a-zA-Z0-9_-]+\.(png|svg)$/.test(relative)) { res.writeHead(404); return res.end(); }
     const file = path.join(root, relative);
     if (!fs.existsSync(file)) { res.writeHead(404); return res.end(); }
     res.writeHead(200, { 'Content-Type': mime[path.extname(file)] || 'application/octet-stream' });
