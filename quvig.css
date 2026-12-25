@@ -331,6 +331,19 @@ html[data-zoom="3x"] .customer-carousel>.customer-product{flex:0 0 85%}
 .credit-active-banner{margin:8px 0;padding:10px 12px;border:1.5px solid var(--teal);border-radius:12px;background:#eaf6f2;display:grid;gap:3px}
 .credit-active-banner b{color:var(--dark);font-size:14px}
 .credit-active-banner small{color:var(--teal);font-weight:700;font-size:12px}
+.delivery-cards{display:grid;gap:10px}
+.delivery-card{border:1.5px solid var(--line);border-radius:14px;padding:14px;background:#fff;display:grid;gap:8px}
+.delivery-card.is-done{opacity:.82;background:#f8fbfa}
+.delivery-card-head{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+.delivery-card-head strong{font-size:18px;color:var(--teal)}
+.delivery-card-meta{display:flex;flex-wrap:wrap;gap:8px 16px;font-size:13px}
+.delivery-card-meta a{color:var(--teal);font-weight:700;text-decoration:underline}
+.delivery-badge{display:inline-block;padding:3px 9px;border-radius:999px;font-size:11px;font-weight:800}
+.delivery-badge.status-pendiente{background:#fff1f0;color:#b42318}
+.delivery-badge.status-preparando{background:#fff8e6;color:#9a5b00}
+.delivery-badge.status-en-camino{background:#e7f3ff;color:#0b5cab}
+.delivery-badge.status-entregado{background:#e6f6ed;color:#0b6b43}
+.delivery-controls{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));align-items:end;gap:8px;padding-top:8px;border-top:1px solid var(--line)}
 @media print{
  body>*:not(#creditQrDialog){display:none!important}
  #creditQrDialog{border:0;box-shadow:none;width:100%;max-width:none}

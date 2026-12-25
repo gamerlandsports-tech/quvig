@@ -14,7 +14,7 @@ const bulkProducts = [
   'Chisitos','Puflitos','3D','Conos','Papas fritas americanas',
   'Papas fritas tradicionales','Rueditas','Cascarones','Malvaviscos','Tutucas'
 ];
-let mode = 'catalogo', adminTab = 'resumen', products = [], sales = [], orders = [], cashiers = [], attendance = [], creditState = { customers: [], entries: [], payments: [] }, category = '', onlyOffers = false, popularCarouselTimer = null, query = '', publicLimit = 24, day = localDay(new Date());
+let mode = 'catalogo', adminTab = 'resumen', products = [], sales = [], orders = [], cashiers = [], attendance = [], creditState = { customers: [], entries: [], payments: [] }, deliveryState = { settings: { deliveryMode: 'propio', deliveryFee: 0 }, orders: [] }, deliveryFilter = 'activos', category = '', onlyOffers = false, popularCarouselTimer = null, query = '', publicLimit = 24, day = localDay(new Date());
 let selectedCreditCustomerId = '', activeCreditDetailId = '';
 let selectedCashierId = null, cashierReportData = null, cashierPeriod = 'hoy', cashierFrom = localDay(new Date()), cashierTo = localDay(new Date()), cashierSlot = 'todas', cashierHourFrom = '00:00', cashierHourTo = '23:59';
 let settings = {cashDiscount:0};
@@ -65,6 +65,7 @@ async function refresh() {
   orders = await api('orders');
   cashiers = await api('cashiers');
   try { creditState = await api('credit'); } catch {}
+  try { deliveryState = await api('delivery'); } catch {}
   if(!registers.some(r=>r.id===selectedRegisterId))selectedRegisterId=registers[0]?.id||'';
   if(mode==='admin') sales = await api('sales');
 }
@@ -303,7 +304,7 @@ function registerSelectMarkup(id,value,label='Caja') {
 function renderAdmin() {
   const today = sales.filter(s=>localDay(s.date)===localDay(new Date()));
   $('app').innerHTML = '<div class="heading"><div><div class="eyebrow">Módulo Dueño</div><h1>Administración</h1></div><button class="primary" data-mode="venta">CAJERO · Cobrar</button></div>'+
-    '<div class="tabs">'+[['resumen','Resumen'],['productos','Productos'],['fiado','Fiado'],['cajas','Cajas'],['cajeros','Cajeros'],['seguimiento','Seguimiento diario'],['planilla','Planilla de ventas'],['descuento','Descuento contado']].map(([k,v])=>'<button data-tab="'+k+'" class="'+(adminTab===k?'active':'')+'">'+v+'</button>').join('')+'</div><div id="adminContent"></div>';
+    '<div class="tabs">'+[['resumen','Resumen'],['productos','Productos'],['delivery','Delivery'],['fiado','Fiado'],['cajas','Cajas'],['cajeros','Cajeros'],['seguimiento','Seguimiento diario'],['planilla','Planilla de ventas'],['descuento','Descuento contado']].map(([k,v])=>'<button data-tab="'+k+'" class="'+(adminTab===k?'active':'')+'">'+v+'</button>').join('')+'</div><div id="adminContent"></div>';
   if(adminTab==='resumen') {
     const cashierChips=cashiers.length?'<div class="toolbar">'+cashiers.map(c=>'<button type="button" data-cashier-report="'+escapeHtml(c.id)+'">'+escapeHtml(c.name)+' · Ver planilla</button>').join('')+'</div>':'';
     $('adminContent').innerHTML = '<div class="stats"><div class="stat"><span class="muted">Ventas de hoy</span><b>'+today.length+'</b></div><div class="stat"><span class="muted">Ventas del día</span><b>'+money(today.reduce((n,s)=>n+s.total,0))+'</b></div><div class="stat"><span class="muted">Productos</span><b>'+products.length+'</b></div></div>'+
@@ -335,6 +336,8 @@ function renderAdmin() {
     $('adminSearch').addEventListener('input',e=>{query=e.target.value; adminProducts();});
     $('adminCategory').addEventListener('change',e=>{adminCategory=e.target.value; adminProducts();});
     adminProducts();
+  } else if(adminTab==='delivery') {
+    renderDeliveryAdmin();
   } else if(adminTab==='fiado') {
     renderCreditAdmin();
   } else if(adminTab==='cajas') {
@@ -1488,6 +1491,70 @@ $('creditCustomerForm')?.addEventListener('submit',async e=>{
     if(!body.id) showCreditQr(saved);
   }catch(err){$('creditCustomerError').textContent=err.message;}
 });
+
+function deliveryStatusOf(o) {
+  if(o.deliveryStatus) return o.deliveryStatus;
+  if(o.status==='completed') return 'entregado';
+  if(o.status==='taken') return 'preparando';
+  return 'pendiente';
+}
+function deliveryStatusLabel(st) {
+  return {pendiente:'Pendiente',preparando:'En preparación','en-camino':'En camino',entregado:'Entregado'}[st]||'Pendiente';
+}
+function renderDeliveryAdmin() {
+  const all=(deliveryState.orders||[]);
+  const curMode=deliveryState.settings?.deliveryMode||'propio';
+  const curFee=deliveryState.settings?.deliveryFee||0;
+  const activeCount=all.filter(o=>deliveryStatusOf(o)!=='entregado').length;
+  const onWayCount=all.filter(o=>deliveryStatusOf(o)==='en-camino').length;
+  const deliveredToday=all.filter(o=>deliveryStatusOf(o)==='entregado'&&localDay(o.deliveredAt||o.createdAt)===localDay(new Date())).length;
+  const list=all.filter(o=>{
+    const st=deliveryStatusOf(o);
+    if(deliveryFilter==='activos') return st!=='entregado';
+    if(deliveryFilter==='entregados') return st==='entregado';
+    return true;
+  });
+
+  $('adminContent').innerHTML=
+    '<div class="stats"><div class="stat"><span class="muted">Delivery pendientes</span><b>'+activeCount+'</b></div><div class="stat"><span class="muted">En camino ahora</span><b>'+onWayCount+'</b></div><div class="stat"><span class="muted">Entregados hoy</span><b>'+deliveredToday+'</b></div></div>'+
+    '<section class="panel sheet-section"><div class="heading"><div><h2>Modalidad de envío</h2><p class="muted">Elegí cómo realiza las entregas el comercio (podés cambiarlo por pedido también).</p></div></div>'+
+    '<form id="deliveryConfigForm" class="toolbar"><label>Flota principal<select name="deliveryMode"><option value="propio" '+(curMode==='propio'?'selected':'')+'>Delivery propio del negocio (cadete del local)</option><option value="app" '+(curMode==='app'?'selected':'')+'>Delivery propio de la aplicación (QUVIG)</option></select></label>'+
+    '<label>Costo de envío sugerido ($)<input name="deliveryFee" type="number" min="0" step="0.01" value="'+curFee+'"></label><button class="primary" type="submit">Guardar modalidad</button></form></section>'+
+    '<section class="panel"><div class="heading"><div><h2>Seguimiento de pedidos Delivery</h2><p class="muted">Listado en tiempo real de los pedidos a domicilio, estado de envío, dirección y contacto.</p></div>'+
+    '<div class="chips"><button type="button" data-del-filter="activos" class="'+(deliveryFilter==='activos'?'active':'')+'">Por enviar ('+activeCount+')</button><button type="button" data-del-filter="entregados" class="'+(deliveryFilter==='entregados'?'active':'')+'">Entregados</button><button type="button" data-del-filter="todos" class="'+(deliveryFilter==='todos'?'active':'')+'">Todos ('+all.length+')</button></div></div>'+
+    (list.length?'<div class="delivery-cards">'+list.map(o=>{
+      const st=deliveryStatusOf(o), fleet=o.deliveryFleet||curMode;
+      const mapUrl='https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(o.address||'');
+      const phoneDigits=String(o.phone||'').replace(/\D+/g,'');
+      return '<article class="delivery-card '+(st==='entregado'?'is-done':'')+'">'+
+        '<div class="delivery-card-head"><div><span class="delivery-badge status-'+st+'">'+deliveryStatusLabel(st)+'</span> <b>'+escapeHtml(o.customer)+'</b> <small class="muted">'+new Date(o.createdAt).toLocaleString('es-AR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})+'</small></div><strong>'+money(o.total)+'</strong></div>'+
+        '<div class="delivery-card-meta"><span>📍 <b>'+escapeHtml(o.address)+'</b> · <a href="'+mapUrl+'" target="_blank" rel="noopener">Ver mapa</a></span><span>📞 <a href="tel:'+escapeHtml(o.phone)+'">'+escapeHtml(o.phone)+'</a>'+(phoneDigits?' · <a href="https://wa.me/'+phoneDigits+'" target="_blank" rel="noopener">WhatsApp</a>':'')+'</span><span>💳 '+escapeHtml(o.payment==='Fiado'?'Libreta / Fiado':o.payment==='Transferencia'?'Transferencia':'Contado')+'</span></div>'+
+        '<details><summary>Ver productos ('+o.lines.length+')</summary>'+o.lines.map(l=>'<div>'+escapeHtml(l.qty)+' × '+escapeHtml(l.name)+' · '+money(l.subtotal)+'</div>').join('')+(o.notes?'<p class="muted">Nota: '+escapeHtml(o.notes)+'</p>':'')+'</details>'+
+        '<form class="delivery-controls" data-delivery-form="'+escapeHtml(o.id)+'">'+
+        '<label>Modalidad<select name="deliveryFleet"><option value="propio" '+(fleet==='propio'?'selected':'')+'>Propio del negocio</option><option value="app" '+(fleet==='app'?'selected':'')+'>Delivery de la app</option></select></label>'+
+        '<label>Repartidor<input name="driverName" placeholder="Nombre del cadete…" value="'+escapeHtml(o.driverName||'')+'"></label>'+
+        '<label>Estado<select name="deliveryStatus"><option value="pendiente" '+(st==='pendiente'?'selected':'')+'>Pendiente</option><option value="preparando" '+(st==='preparando'?'selected':'')+'>En preparación</option><option value="en-camino" '+(st==='en-camino'?'selected':'')+'>En camino</option><option value="entregado" '+(st==='entregado'?'selected':'')+'>Entregado</option></select></label>'+
+        '<button class="primary" type="submit">Actualizar</button></form></article>';
+    }).join('')+'</div>':'<p class="empty">No hay pedidos de delivery en este filtro.</p>')+'</section>';
+
+  $('deliveryConfigForm')?.addEventListener('submit',async e=>{
+    e.preventDefault();
+    const body=Object.fromEntries(new FormData(e.currentTarget));
+    try{settings=await api('delivery/settings',body);deliveryState.settings=settings;renderDeliveryAdmin();toast('Modalidad de delivery guardada.');}
+    catch(err){toast(err.message);}
+  });
+  document.querySelectorAll('[data-del-filter]').forEach(b=>b.addEventListener('click',()=>{deliveryFilter=b.dataset.delFilter;renderDeliveryAdmin();}));
+  document.querySelectorAll('[data-delivery-form]').forEach(f=>f.addEventListener('submit',async e=>{
+    e.preventDefault();
+    const body=Object.fromEntries(new FormData(e.currentTarget));
+    try{
+      await api('orders/'+encodeURIComponent(f.dataset.deliveryForm)+'/delivery',body);
+      deliveryState=await api('delivery');
+      renderDeliveryAdmin();
+      toast('Estado de delivery actualizado.');
+    }catch(err){toast(err.message);}
+  }));
+}
 
 function renderCreditAdmin() {
   const customers=creditState.customers||[];

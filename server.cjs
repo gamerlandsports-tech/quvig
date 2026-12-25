@@ -99,7 +99,11 @@ function normalizeData(data) {
     const presentationType=presentationOf(p);
     return {...p,presentationType,weighted:presentationType==='granel',photo:p.photo||defaultPhotoFor(p)};
   });
-  data.settings={cashDiscount:Math.max(0,Math.min(100,Number(data.settings?.cashDiscount)||0))};
+  data.settings={
+    cashDiscount:Math.max(0,Math.min(100,Number(data.settings?.cashDiscount)||0)),
+    deliveryMode:data.settings?.deliveryMode==='app'?'app':'propio',
+    deliveryFee:Math.max(0,Number(data.settings?.deliveryFee)||0)
+  };
   data.shifts=Array.isArray(data.shifts)?data.shifts:[];
   data.orders=Array.isArray(data.orders)?data.orders:[];
   data.registers=Array.isArray(data.registers)?data.registers:[{id:'caja-1',name:'Caja 1',openingCash:0}];
@@ -371,6 +375,30 @@ const handleRequest=async (req, res) => {
       const base=proto+'://'+(linkHost.includes(':')?'['+linkHost+']':linkHost)+':'+(host.includes(':')?host.split(':').at(-1):'3010');
       const link=new URL(base+'/'); link.searchParams.set('caja',register.id); link.hash='catalogo';
       return send(res,200,{url:link.toString(),register});
+    }
+    if (route === '/api/delivery' && req.method === 'GET') {
+      const data=await read();
+      const orders=data.orders.filter(o=>o.type==='delivery').sort((a,b)=>b.createdAt.localeCompare(a.createdAt));
+      return send(res,200,{settings:data.settings,orders});
+    }
+    if (route === '/api/delivery/settings' && req.method === 'POST') {
+      const body=await bodyOf(req), data=await read();
+      data.settings.deliveryMode=body.deliveryMode==='app'?'app':'propio';
+      data.settings.deliveryFee=Math.max(0,roundMoney(Number(body.deliveryFee)||0));
+      await save(data); return send(res,200,data.settings);
+    }
+    const deliveryOrder=route.match(/^\/api\/orders\/([a-f0-9-]+)\/delivery$/i);
+    if (deliveryOrder && req.method === 'POST') {
+      const body=await bodyOf(req), data=await read();
+      const order=data.orders.find(o=>o.id===deliveryOrder[1]&&o.type==='delivery');
+      if(!order)throw Error('Pedido de delivery inexistente.');
+      const allowed=['pendiente','preparando','en-camino','entregado'];
+      if(body.deliveryStatus&&allowed.includes(body.deliveryStatus)) order.deliveryStatus=body.deliveryStatus;
+      if(body.deliveryFleet&&['propio','app'].includes(body.deliveryFleet)) order.deliveryFleet=body.deliveryFleet;
+      if(body.driverName!==undefined) order.driverName=String(body.driverName||'').trim().slice(0,70);
+      if(order.deliveryStatus==='en-camino'&&!order.dispatchedAt) order.dispatchedAt=new Date().toISOString();
+      if(order.deliveryStatus==='entregado') order.deliveredAt=order.deliveredAt||new Date().toISOString();
+      await save(data); return send(res,200,order);
     }
     if (route === '/api/orders' && req.method === 'GET') return send(res,200,(await read()).orders.filter(o=>['pending','taken'].includes(o.status)).sort((a,b)=>b.createdAt.localeCompare(a.createdAt)));
     if (route === '/api/orders' && req.method === 'POST') {
