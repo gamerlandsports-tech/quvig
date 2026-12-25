@@ -10,6 +10,7 @@
  <header class="top">
   <a class="brand" href="#catalogo" aria-label="QUVIG, inicio"><img class="brand-icon" src="/quvig-mark.svg" alt=""><span>QUVIG<small>Gestión comercial</small></span></a>
   <nav class="modes" aria-label="Modos de la aplicación">
+   <button type="button" id="zoomToggle" class="zoom-btn" title="Agrandar letra y productos">🔍 Zoom</button>
    <button data-mode="admin">Dueño</button><button data-mode="cajero">Cajero</button><button data-mode="catalogo">Clientes</button>
   </nav>
  </header>
@@ -63,6 +64,8 @@
   <div class="heading"><div><div class="eyebrow">Enviar pedido</div><h2 id="customerOrderTitle">Al vendedor</h2></div><button type="button" data-close="customerOrderDialog">Cerrar</button></div>
   <input type="hidden" name="type">
   <label>Tu nombre<input name="customer" maxlength="80" autocomplete="name" required></label>
+  <label>Forma de pago<select name="payment" id="customerOrderPayment"><option value="Contado">Contado / Transferencia</option><option value="Fiado">Fiado</option></select></label>
+  <label id="customerDniField" hidden>Tu DNI (para Fiado)<input name="dni" inputmode="numeric" pattern="[0-9]{6,12}" maxlength="12" placeholder="Sin puntos, ej. 30123456"></label>
   <label class="delivery-only">Teléfono<input name="phone" maxlength="40" type="tel" autocomplete="tel" required></label>
   <label class="delivery-only">Domicilio de entrega<input name="address" maxlength="180" autocomplete="street-address" required></label>
   <label>Nota para el vendedor<textarea name="notes" rows="3" maxlength="300" placeholder="Indicaciones o detalle opcional"></textarea></label>
@@ -82,6 +85,25 @@
   <p id="cashierFormError" class="error" role="status"></p>
   <button class="primary" type="submit">Guardar cajero</button>
  </form></dialog>
+ <dialog id="creditCustomerDialog"><form id="creditCustomerForm">
+  <div class="heading"><h2 id="creditCustomerTitle">Nuevo cliente de Fiado</h2><button type="button" data-close="creditCustomerDialog">Cerrar</button></div>
+  <input type="hidden" name="id">
+  <label>Nombre completo<input name="name" maxlength="80" required></label>
+  <label>DNI (genera código único)<input name="dni" inputmode="numeric" pattern="[0-9]{6,12}" maxlength="12" placeholder="Sin puntos, ej. 30123456" required></label>
+  <div class="fields"><label>Teléfono<input name="phone" maxlength="40" type="tel"></label><label>Domicilio<input name="address" maxlength="180"></label></div>
+  <label>Observaciones<input name="notes" maxlength="200" placeholder="Opcional"></label>
+  <p id="creditCustomerError" class="error" role="status"></p>
+  <button class="primary" type="submit">Guardar cliente</button>
+ </form></dialog>
+ <dialog id="creditQrDialog"><div class="heading"><div><div class="eyebrow">Credencial Fiado</div><h2 id="creditQrName">Cliente</h2></div><button type="button" data-close="creditQrDialog">Cerrar</button></div>
+  <div id="creditCardPrint" class="credit-card-print">
+   <strong id="creditCardTitle"></strong>
+   <span id="creditCardDni"></span>
+   <canvas id="creditQrCanvas" width="240" height="240" aria-label="Código QR del cliente"></canvas>
+   <small id="creditCardCode"></small>
+  </div>
+  <div class="actions"><button type="button" class="primary wide" id="printCreditCard">Imprimir credencial</button></div>
+ </dialog>
  <script src="/zxing.min.js"></script>
  <script src="/quvig.js"></script>
 </body>

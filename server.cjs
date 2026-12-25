@@ -105,7 +105,35 @@ function normalizeData(data) {
   data.registers=Array.isArray(data.registers)?data.registers:[{id:'caja-1',name:'Caja 1',openingCash:0}];
   data.cashiers=Array.isArray(data.cashiers)?data.cashiers:[];
   data.cashierSessions=Array.isArray(data.cashierSessions)?data.cashierSessions:[];
+  data.creditCustomers=Array.isArray(data.creditCustomers)?data.creditCustomers:[];
+  data.creditEntries=Array.isArray(data.creditEntries)?data.creditEntries:[];
+  data.creditPayments=Array.isArray(data.creditPayments)?data.creditPayments:[];
   return data;
+}
+function currentProductPrice(data, id, fallbackPrice) {
+  const p = data.products.find(x => x.id === id);
+  if (!p) return fallbackPrice;
+  return p.offerPrice && p.offerPrice < p.price ? p.offerPrice : p.price;
+}
+function enrichCredit(data) {
+  const entries = data.creditEntries.map(e => {
+    const lines = (e.lines || []).map(l => {
+      const unitPrice = currentProductPrice(data, l.id, l.price);
+      const currentSubtotal = roundMoney(unitPrice * l.qty);
+      return { ...l, currentPrice: unitPrice, currentSubtotal };
+    });
+    const currentTotal = roundMoney(lines.reduce((n, l) => n + l.currentSubtotal, 0));
+    return { ...e, lines, currentTotal };
+  });
+  const customers = data.creditCustomers.map(c => {
+    const custEntries = entries.filter(e => e.customerId === c.id && !e.paidAt);
+    const payments = data.creditPayments.filter(p => p.customerId === c.id);
+    const paidCredit = roundMoney(payments.filter(p => !p.appliedToEntryId).reduce((n, p) => n + p.amount, 0));
+    const rawDebt = roundMoney(custEntries.reduce((n, e) => n + e.currentTotal, 0));
+    const balance = roundMoney(Math.max(0, rawDebt - paidCredit));
+    return { ...c, rawDebt, paidCredit, balance, pendingCount: custEntries.length };
+  });
+  return { customers, entries: entries.slice().sort((a, b) => b.date.localeCompare(a.date)), payments: data.creditPayments.slice().sort((a, b) => b.date.localeCompare(a.date)) };
 }
 async function read() {
   if (hasSupabase) {
@@ -280,6 +308,42 @@ const handleRequest=async (req, res) => {
       return send(res,200,data.shifts.filter(s=>s.cashierId&&s.startedAt.slice(0,10)===date).map(s=>({cashierId:s.cashierId,name:s.operator,username:s.cashierUsername,startedAt:s.startedAt,endedAt:s.endedAt||null,registerName:s.registerName,shiftId:s.id})).sort((a,b)=>a.startedAt.localeCompare(b.startedAt)));
     }
     if (route === '/api/products' && req.method === 'GET') return send(res, 200, (await read()).products);
+    if (route === '/api/credit' && req.method === 'GET') return send(res, 200, enrichCredit(await read()));
+    if (route === '/api/credit/customers' && req.method === 'POST') {
+      const body=await bodyOf(req), data=await read();
+      const name=String(body.name||'').trim().slice(0,80);
+      const dni=String(body.dni||'').replace(/\D+/g,'').slice(0,12);
+      const phone=String(body.phone||'').trim().slice(0,40);
+      const address=String(body.address||'').trim().slice(0,180);
+      const notes=String(body.notes||'').trim().slice(0,200);
+      if(!name||dni.length<6)throw Error('Ingresá nombre completo y DNI válido (solo números, mínimo 6 dígitos).');
+      const existing=body.id?data.creditCustomers.find(c=>c.id===body.id):null;
+      if(body.id&&!existing)throw Error('Cliente de fiado inexistente.');
+      if(data.creditCustomers.some(c=>c.dni===dni&&c.id!==body.id))throw Error('Ya existe un cliente registrado con ese DNI.');
+      const code='QUVIG-DNI-'+dni;
+      const customer=existing?Object.assign(existing,{name,dni,phone,address,notes,code}):{id:randomUUID(),name,dni,phone,address,notes,code,createdAt:new Date().toISOString()};
+      if(!existing)data.creditCustomers.push(customer);
+      await save(data); return send(res,existing?200:201,customer);
+    }
+    if (route === '/api/credit/pay' && req.method === 'POST') {
+      const body=await bodyOf(req), data=await read();
+      const customer=data.creditCustomers.find(c=>c.id===body.customerId);
+      if(!customer)throw Error('Cliente de fiado inexistente.');
+      const amount=cashValue(body.amount);
+      if(amount<=0)throw Error('Ingresá un importe mayor a cero.');
+      const paymentMethod=['Efectivo','Débito','Crédito','Transferencia','Otro'].includes(body.payment)?body.payment:'Efectivo';
+      const enriched=enrichCredit(data);
+      const custState=enriched.customers.find(c=>c.id===customer.id);
+      if(amount>=custState.balance-0.01){
+        const now=new Date().toISOString();
+        for(const e of data.creditEntries) if(e.customerId===customer.id&&!e.paidAt) e.paidAt=now;
+        for(const p of data.creditPayments) if(p.customerId===customer.id&&!p.appliedToEntryId) p.appliedToEntryId=now;
+        data.creditPayments.push({id:randomUUID(),customerId:customer.id,amount:custState.balance,payment:paymentMethod,date:now,operator:String(body.operator||'Caja').slice(0,70),appliedToEntryId:now});
+      } else {
+        data.creditPayments.push({id:randomUUID(),customerId:customer.id,amount,payment:paymentMethod,date:new Date().toISOString(),operator:String(body.operator||'Caja').slice(0,70),appliedToEntryId:null});
+      }
+      await save(data); return send(res,200,enrichCredit(data));
+    }
     if (route === '/api/sales' && req.method === 'GET') return send(res, 200, (await read()).sales);
     if (route === '/api/settings' && req.method === 'GET') return send(res, 200, (await read()).settings);
     if (route === '/api/registers' && req.method === 'GET') return send(res,200,(await read()).registers);
@@ -317,11 +381,18 @@ const handleRequest=async (req, res) => {
       if(type==='delivery'&&(!phone||!address))throw Error('Para delivery ingresá un teléfono y domicilio.');
       const register=type==='local'?registerFor(data,body.registerId):null;
       if(type==='local'&&!register)throw Error('Escaneá el QR de la caja para enviar un pedido en el local.');
+      const paymentMode=body.payment==='Fiado'?'Fiado':'Contado';
+      const dni=String(body.dni||'').replace(/\D+/g,'').slice(0,12);
+      let creditCustomer=null;
+      if(paymentMode==='Fiado'){
+        creditCustomer=data.creditCustomers.find(c=>c.dni===dni);
+        if(!creditCustomer)throw Error('Para pedir Fiado ingresá un DNI habilitado en el comercio.');
+      }
       const quantities=new Map();
       for(const line of body.lines){const qty=Number(line.qty);if(!Number.isFinite(qty)||qty<=0||qty>100000)throw Error('Cantidad inválida.');quantities.set(String(line.id),(quantities.get(String(line.id))||0)+qty);}
       const lines=[];
       for(const [id,qty] of quantities){const p=data.products.find(x=>x.id===id);if(!p)throw Error('Producto inexistente.');if(!p.weighted&&!Number.isInteger(qty))throw Error('Este producto se vende por unidad: '+p.name);if(p.stock!==null&&qty>p.stock)throw Error('Stock insuficiente: '+p.name);const price=p.offerPrice&&p.offerPrice<p.price?p.offerPrice:p.price;lines.push({id,name:p.name,size:p.size,qty,price,subtotal:roundMoney(price*qty)});}
-      const order={id:randomUUID(),createdAt:new Date().toISOString(),type,customer,phone,address,notes,registerId:register?.id||null,registerName:register?.name||null,status:'pending',lines,total:roundMoney(lines.reduce((n,l)=>n+l.subtotal,0))};
+      const order={id:randomUUID(),createdAt:new Date().toISOString(),type,customer,phone,address,notes,payment:paymentMode,creditCustomerId:creditCustomer?.id||null,dni:creditCustomer?.dni||null,registerId:register?.id||null,registerName:register?.name||null,status:'pending',lines,total:roundMoney(lines.reduce((n,l)=>n+l.subtotal,0))};
       data.orders.push(order);await save(data);return send(res,201,order);
     }
     const takeOrder=route.match(/^\/api\/orders\/([a-f0-9-]+)\/take$/i);
@@ -416,16 +487,25 @@ const handleRequest=async (req, res) => {
         const price=p.offerPrice&&p.offerPrice<p.price?p.offerPrice:p.price;
         lines.push({ id, name: p.name, size: p.size, qty, price, subtotal: Math.round(qty * price * 100) / 100 });
       }
-      const payment = ['Efectivo','Débito','Crédito','Transferencia','Otro'].includes(body.payment) ? body.payment : 'Otro';
+      const payment = ['Efectivo','Débito','Crédito','Transferencia','Fiado','Otro'].includes(body.payment) ? body.payment : 'Otro';
+      let creditCustomer = null;
+      if (payment === 'Fiado') {
+        const dni = String(body.dni || '').replace(/\D+/g, '');
+        creditCustomer = data.creditCustomers.find(c => c.id === body.creditCustomerId || (dni && c.dni === dni));
+        if (!creditCustomer) throw Error('Seleccioná o escaneá un cliente habilitado para vender en modo Fiado.');
+      }
       const subtotal=Math.round(lines.reduce((n,l)=>n+l.subtotal,0)*100)/100;
       const discountPercent=payment==='Efectivo'?data.settings.cashDiscount:0;
       const discountAmount=Math.round(subtotal*discountPercent)/100;
       const operator=operatorName(body.operator||'Caja');
       const register=registerFor(data,body.registerId);
       const shift=shiftFor(data,operator,register)||openShift(data,operator,register?.openingCash||0,register);
-      const sale = { id: randomUUID(), date: new Date().toISOString(), operator, shiftId:shift.id, registerId:register?.id||null, registerName:register?.name||operator, payment, lines, orderId:customerOrder?.id||null,
+      const sale = { id: randomUUID(), date: new Date().toISOString(), operator, shiftId:shift.id, registerId:register?.id||null, registerName:register?.name||operator, payment, creditCustomerId:creditCustomer?.id||null, creditCustomerName:creditCustomer?.name||null, lines, orderId:customerOrder?.id||null,
         subtotal, discountPercent, discountAmount, total:Math.round((subtotal-discountAmount)*100)/100 };
       for (const [id, qty] of quantities) { const p = data.products.find(x => x.id === id); if (p.stock !== null) p.stock = Math.round((p.stock - qty) * 1000) / 1000; }
+      if(creditCustomer){
+        data.creditEntries.push({id:randomUUID(),customerId:creditCustomer.id,saleId:sale.id,date:sale.date,operator,lines,originalTotal:sale.total,paidAt:null});
+      }
       if(customerOrder){customerOrder.status='completed';customerOrder.saleId=sale.id;customerOrder.completedAt=sale.date;}
       data.sales.push(sale); await save(data); return send(res, 201, sale);
     }

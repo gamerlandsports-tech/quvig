@@ -276,7 +276,22 @@ main{max-width:1300px;margin:auto;padding:28px 4% 60px}h1,h2,h3,p{margin:0}h1{fo
 .offer-cta-btn:hover{border-color:#e64f36;background:#ffe4dd}
 .offer-cta-btn.active{background:#e64f36;border-color:#e64f36;color:#fff}
 .offer-cta-btn b{font-size:12px;padding:4px 10px;border-radius:999px;background:#ffffffcc;color:#9f2a18}
-.offer-cta-btn.active b{background:#fff;color:#e64f36}.incoming-orders{margin:10px 0 16px;border-color:#b7d9c9;background:#f7fbf7}.incoming-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:10px}.incoming-head h2{font-size:20px}.incoming-head>span{color:var(--teal);font-size:12px;font-weight:700}.incoming-list{display:grid;gap:8px}.incoming-order{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(170px,1fr) auto;align-items:center;gap:10px;padding:11px;border:1px solid var(--line);border-radius:11px;background:#fff}.incoming-order>div:first-child{min-width:0}.incoming-order b,.incoming-order small,.incoming-type{display:block}.incoming-order small{margin-top:3px;color:var(--muted);font-size:12px}.incoming-type{margin-top:3px;color:var(--teal);font-size:12px;font-weight:700}.incoming-order details{font-size:12px}.incoming-order details summary{cursor:pointer;font-weight:700}.incoming-order>button{font-size:12px;padding:8px 10px}.register-qr-wrap{display:grid;place-items:center;padding:12px}.register-qr-wrap canvas{width:min(300px,75vw);height:auto;image-rendering:pixelated;background:#fff}.register-qr-link{display:block;max-width:80vw;overflow-wrap:anywhere;text-align:center;color:var(--teal);font-size:12px}textarea{font:inherit;border:1px solid #c8d7d3;border-radius:10px;background:white;color:var(--ink);padding:10px;resize:vertical}
+.offer-cta-btn.active b{background:#fff;color:#e64f36}
+html[data-zoom="lg"]{font-size:18px}
+html[data-zoom="lg"] main{zoom:1.12}
+html[data-zoom="xl"]{font-size:20px}
+html[data-zoom="xl"] main{zoom:1.25}
+.modes button.zoom-btn{background:#23464f;border-color:#749ea7;color:#fff}
+.modes button.zoom-btn[data-level="lg"],.modes button.zoom-btn[data-level="xl"]{background:var(--lime);border-color:var(--lime);color:var(--dark)}
+.credit-card-print{display:grid;justify-items:center;gap:8px;padding:18px;margin-bottom:14px;border:2px dashed var(--teal);border-radius:16px;background:#f7fbfa;text-align:center}
+.credit-card-print strong{font-size:19px}
+.credit-card-print span{font-size:14px;font-weight:700;color:var(--teal)}
+.credit-card-print canvas{width:200px;height:200px;image-rendering:pixelated;background:#fff;padding:6px;border-radius:10px}
+@media print{
+ body>*:not(#creditQrDialog){display:none!important}
+ #creditQrDialog{border:0;box-shadow:none;width:100%;max-width:none}
+ #creditQrDialog .heading,#creditQrDialog .actions{display:none!important}
+}.incoming-orders{margin:10px 0 16px;border-color:#b7d9c9;background:#f7fbf7}.incoming-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:10px}.incoming-head h2{font-size:20px}.incoming-head>span{color:var(--teal);font-size:12px;font-weight:700}.incoming-list{display:grid;gap:8px}.incoming-order{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(170px,1fr) auto;align-items:center;gap:10px;padding:11px;border:1px solid var(--line);border-radius:11px;background:#fff}.incoming-order>div:first-child{min-width:0}.incoming-order b,.incoming-order small,.incoming-type{display:block}.incoming-order small{margin-top:3px;color:var(--muted);font-size:12px}.incoming-type{margin-top:3px;color:var(--teal);font-size:12px;font-weight:700}.incoming-order details{font-size:12px}.incoming-order details summary{cursor:pointer;font-weight:700}.incoming-order>button{font-size:12px;padding:8px 10px}.register-qr-wrap{display:grid;place-items:center;padding:12px}.register-qr-wrap canvas{width:min(300px,75vw);height:auto;image-rendering:pixelated;background:#fff}.register-qr-link{display:block;max-width:80vw;overflow-wrap:anywhere;text-align:center;color:var(--teal);font-size:12px}textarea{font:inherit;border:1px solid #c8d7d3;border-radius:10px;background:white;color:var(--ink);padding:10px;resize:vertical}
 @media(max-width:760px){
  #adminProducts{overflow:visible}
  #adminProducts table,#adminProducts tbody{display:block;width:100%}

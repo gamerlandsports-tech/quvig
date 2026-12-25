@@ -14,7 +14,8 @@ const bulkProducts = [
   'Chisitos','Puflitos','3D','Conos','Papas fritas americanas',
   'Papas fritas tradicionales','Rueditas','Cascarones','Malvaviscos','Tutucas'
 ];
-let mode = 'catalogo', adminTab = 'resumen', products = [], sales = [], orders = [], cashiers = [], attendance = [], category = '', onlyOffers = false, popularCarouselTimer = null, query = '', publicLimit = 24, day = localDay(new Date());
+let mode = 'catalogo', adminTab = 'resumen', products = [], sales = [], orders = [], cashiers = [], attendance = [], creditState = { customers: [], entries: [], payments: [] }, category = '', onlyOffers = false, popularCarouselTimer = null, query = '', publicLimit = 24, day = localDay(new Date());
+let selectedCreditCustomerId = '', activeCreditDetailId = '';
 let selectedCashierId = null, cashierReportData = null, cashierPeriod = 'hoy', cashierFrom = localDay(new Date()), cashierTo = localDay(new Date()), cashierSlot = 'todas', cashierHourFrom = '00:00', cashierHourTo = '23:59';
 let settings = {cashDiscount:0};
 let popularIds = [], shiftExpanded = false, shiftSnapshot = '';
@@ -63,6 +64,7 @@ async function refresh() {
   registers = await api('registers');
   orders = await api('orders');
   cashiers = await api('cashiers');
+  try { creditState = await api('credit'); } catch {}
   if(!registers.some(r=>r.id===selectedRegisterId))selectedRegisterId=registers[0]?.id||'';
   if(mode==='admin') sales = await api('sales');
 }
@@ -216,7 +218,15 @@ function saveCustomerCart(){localStorage.setItem('quvig-customer-cart',JSON.stri
 function addCustomerProduct(id){const p=products.find(x=>x.id===id);if(!p)return;const step=p.weighted?.25:1,next=(customerCart.get(id)||0)+step;if(p.stock!==null&&next>p.stock){toast('Stock insuficiente.');return;}customerCart.set(id,Math.round(next*1000)/1000);saveCustomerCart();updateCustomerCart();toast(p.name+' agregado al pedido.');}
 function updateCustomerCart(){const holder=$('customerCartHolder');if(!holder)return;const lines=[...customerCart].map(([id,qty])=>{const p=products.find(x=>x.id===id);if(!p)return '';const weighted=isWeighted(p),price=priceOf(p),amount=Math.round(price*qty*100)/100;return '<article class="customer-cart-line"><div><b>'+escapeHtml(p.name)+'</b><small>'+ (weighted?Math.round(qty*1000).toLocaleString('es-AR')+' g · '+money(price)+'/kg':money(price)+'/unidad')+'</small></div><strong>'+money(amount)+'</strong><div class="customer-cart-actions"><div class="customer-stepper"><button type="button" data-customer-step="-1" data-id="'+escapeHtml(id)+'" aria-label="Quitar una cantidad">−</button><span>'+(weighted?Math.round(qty*1000)+' g':qty)+'</span><button type="button" data-customer-step="1" data-id="'+escapeHtml(id)+'" aria-label="Agregar una cantidad">+</button></div><button type="button" class="customer-remove" data-customer-remove="'+escapeHtml(id)+'">Quitar</button></div></article>';}).join('');const total=[...customerCart].reduce((n,[id,qty])=>n+(products.find(p=>p.id===id)?priceOf(products.find(p=>p.id===id))*qty:0),0);const itemCount=customerCart.size;holder.innerHTML=itemCount?'<section class="customer-cart panel"><div class="customer-section-head"><div><span class="customer-kicker">Tu compra</span><h2>Pedido actual <span class="customer-cart-badge">'+itemCount+(itemCount===1?' ítem':' ítems')+'</span></h2></div><button type="button" data-customer-clear>Vaciar</button></div>'+lines+'<div class="customer-cart-footer"><div class="customer-cart-total"><span>Total estimado</span><b>'+money(total)+'</b></div><div class="customer-cart-buttons"><button type="button" class="primary" data-customer-submit="delivery">Pedir para delivery</button>'+(customerRegisterId?'<button type="button" data-customer-submit="local">Enviar a '+escapeHtml(registers.find(r=>r.id===customerRegisterId)?.name||'esta caja')+'</button>':'')+'</div>'+(customerRegisterId?'':'<p class="muted">Para enviar un pedido desde el local, escaneá el QR que muestra el cajero.</p>')+'</div></section>':'';}
 function savedCustomerProfile(){try{return JSON.parse(localStorage.getItem('quvig-customer-profile')||'{}');}catch{return {};}}
-function openCustomerOrder(type){if(!customerCart.size){toast('Agregá productos antes de enviar el pedido.');return;}const form=$('customerOrderForm'),prof=savedCustomerProfile();form.elements.type.value=type;const delivery=type==='delivery';form.elements.customer.value=form.elements.customer.value||prof.customer||'';form.querySelectorAll('.delivery-only').forEach(label=>{label.hidden=!delivery;const input=label.querySelector('input');input.required=delivery;if(!delivery)input.value='';else input.value=input.value||prof[input.name]||'';});$('customerOrderTitle').textContent=delivery?'Pedido para delivery':'Pedido para '+(registers.find(r=>r.id===customerRegisterId)?.name||'esta caja');$('customerOrderMessage').textContent=delivery?'El vendedor recibirá tu pedido con el teléfono y domicilio para coordinar la entrega.':'El cajero verá tu pedido y podrá agregar más productos antes de cobrar.';form.showModal();}
+function openCustomerOrder(type){if(!customerCart.size){toast('Agregá productos antes de enviar el pedido.');return;}const form=$('customerOrderForm'),prof=savedCustomerProfile();form.elements.type.value=type;const delivery=type==='delivery';form.elements.customer.value=form.elements.customer.value||prof.customer||'';if(form.elements.payment)form.elements.payment.value=prof.payment||'Contado';if(form.elements.dni)form.elements.dni.value=prof.dni||'';toggleCustomerDniField();form.querySelectorAll('.delivery-only').forEach(label=>{label.hidden=!delivery;const input=label.querySelector('input');input.required=delivery;if(!delivery)input.value='';else input.value=input.value||prof[input.name]||'';});$('customerOrderTitle').textContent=delivery?'Pedido para delivery':'Pedido para '+(registers.find(r=>r.id===customerRegisterId)?.name||'esta caja');$('customerOrderMessage').textContent=delivery?'El vendedor recibirá tu pedido con el teléfono y domicilio para coordinar la entrega.':'El cajero verá tu pedido y podrá agregar más productos antes de cobrar.';form.showModal();}
+function toggleCustomerDniField(){
+  const form=$('customerOrderForm'), pay=$('customerOrderPayment')?.value||'Contado', field=$('customerDniField');
+  if(!field||!form)return;
+  const isFiado=pay==='Fiado';
+  field.hidden=!isFiado;
+  if(form.elements.dni) form.elements.dni.required=isFiado;
+}
+$('customerOrderPayment')?.addEventListener('change',toggleCustomerDniField);
 async function submitOrOpenCustomerOrder(){
   query=''; if($('publicSearch')) $('publicSearch').value=''; publicCards();
   if(!customerCart.size){toast('Agregá productos antes de enviar el pedido.');return;}
@@ -233,8 +243,8 @@ async function submitOrOpenCustomerOrder(){
   openCustomerOrder(type);
 }
 function showRegisterQR(){if(!selectedRegisterId){toast('Elegí una caja primero.');return;}api('client-link?registerId='+encodeURIComponent(selectedRegisterId)).then(({url,register})=>{const matrix=new ZXing.QRCodeWriter().encode(url,ZXing.BarcodeFormat.QR_CODE,320,320,new Map());const canvas=$('registerQr');canvas.width=matrix.getWidth();canvas.height=matrix.getHeight();const ctx=canvas.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);ctx.fillStyle='#102d32';for(let y=0;y<matrix.getHeight();y++)for(let x=0;x<matrix.getWidth();x++)if(matrix.get(x,y))ctx.fillRect(x,y,1,1);$('registerQrTitle').textContent='QR · '+register.name;$('registerQrLink').href=url;$('registerQrLink').textContent=url;$('registerQrDialog').showModal();}).catch(e=>toast(e.message));}
-$('customerOrderForm').addEventListener('submit',async e=>{e.preventDefault();const form=e.currentTarget,body=Object.fromEntries(new FormData(form));body.registerId=body.type==='local'?customerRegisterId:null;body.lines=[...customerCart].map(([id,qty])=>({id,qty}));const button=form.querySelector('[type="submit"]');button.disabled=true;$('customerOrderMessage').textContent='Enviando…';try{localStorage.setItem('quvig-customer-profile',JSON.stringify({customer:body.customer||'',phone:body.phone||'',address:body.address||''}));await api('orders',body);customerCart.clear();saveCustomerCart();updateCustomerCart();form.reset();$('customerOrderDialog').close();orders=await api('orders');toast(body.type==='delivery'?'Pedido enviado al vendedor para coordinar el delivery.':'Pedido enviado a '+(registers.find(r=>r.id===body.registerId)?.name||'la caja')+'.');}catch(error){$('customerOrderMessage').textContent=error.message;}finally{button.disabled=false;}});
-async function loadCustomerOrder(id){if(!saleModes.includes(mode))return;if(customerOrderByMode[mode]&&customerOrderByMode[mode]!==id){toast('Terminá o vaciá el pedido actual antes de cargar otro pedido de cliente.');return;}const card=orders.find(o=>o.id===id);if(!card)return;const button=document.querySelector('[data-load-customer-order="'+CSS.escape(id)+'"]');if(button)button.disabled=true;try{const order=await api('orders/'+id+'/take',{operator:operators[mode],registerId:selectedRegisterId});for(const line of order.lines){const p=products.find(x=>x.id===line.id);if(p)carts[mode].set(p.id,(carts[mode].get(p.id)||0)+line.qty);}customerOrderByMode[mode]=order.id;orders=orders.map(o=>o.id===order.id?order:o);query='';render();toast('Pedido de '+order.customer+' cargado. Podés agregar más productos antes de cobrar.');}catch(e){toast(e.message);if(button)button.disabled=false;}}
+$('customerOrderForm').addEventListener('submit',async e=>{e.preventDefault();const form=e.currentTarget,body=Object.fromEntries(new FormData(form));body.registerId=body.type==='local'?customerRegisterId:null;body.lines=[...customerCart].map(([id,qty])=>({id,qty}));const button=form.querySelector('[type="submit"]');button.disabled=true;$('customerOrderMessage').textContent='Enviando…';try{localStorage.setItem('quvig-customer-profile',JSON.stringify({customer:body.customer||'',phone:body.phone||'',address:body.address||'',payment:body.payment||'Contado',dni:body.dni||''}));await api('orders',body);customerCart.clear();saveCustomerCart();updateCustomerCart();form.reset();$('customerOrderDialog').close();orders=await api('orders');toast(body.type==='delivery'?'Pedido enviado al vendedor para coordinar el delivery.':'Pedido enviado a '+(registers.find(r=>r.id===body.registerId)?.name||'la caja')+'.');}catch(error){$('customerOrderMessage').textContent=error.message;}finally{button.disabled=false;}});
+async function loadCustomerOrder(id){if(!saleModes.includes(mode))return;if(customerOrderByMode[mode]&&customerOrderByMode[mode]!==id){toast('Terminá o vaciá el pedido actual antes de cargar otro pedido de cliente.');return;}const card=orders.find(o=>o.id===id);if(!card)return;const button=document.querySelector('[data-load-customer-order="'+CSS.escape(id)+'"]');if(button)button.disabled=true;try{const order=await api('orders/'+id+'/take',{operator:operators[mode],registerId:selectedRegisterId});for(const line of order.lines){const p=products.find(x=>x.id===line.id);if(p)carts[mode].set(p.id,(carts[mode].get(p.id)||0)+line.qty);}customerOrderByMode[mode]=order.id;if(order.payment==='Fiado'){payment='Fiado';selectedCreditCustomerId=order.creditCustomerId||'';}orders=orders.map(o=>o.id===order.id?order:o);query='';render();toast('Pedido de '+order.customer+' cargado'+(order.payment==='Fiado'?' (Fiado)':'')+'. Podés agregar más productos antes de cobrar.');}catch(e){toast(e.message);if(button)button.disabled=false;}}
 function renderIncomingOrders(){const box=$('incomingOrders');if(!box||!saleModes.includes(mode))return;const operator=operators[mode];const list=orders.filter(o=>{if(o.status==='taken'&&o.assignedOperator!==operator)return false;if(o.registerId&&o.registerId!==selectedRegisterId)return false;return o.status==='pending'||o.status==='taken';});box.hidden=!list.length;box.innerHTML=list.length?'<div class="incoming-head"><div><span class="customer-kicker">Pedidos de clientes</span><h2>Pedidos para preparar</h2></div><span>'+list.length+' en espera</span></div><div class="incoming-list">'+list.map(o=>'<article class="incoming-order"><div><b>'+escapeHtml(o.customer)+'</b><span class="incoming-type">'+(o.type==='delivery'?'Delivery':'En el local · '+escapeHtml(o.registerName||'Caja'))+'</span><small>'+new Date(o.createdAt).toLocaleTimeString('es-AR',{hour:'2-digit',minute:'2-digit'})+' · '+o.lines.length+' productos · '+money(o.total)+'</small>'+ (o.type==='delivery'?'<small>'+escapeHtml(o.phone)+' · '+escapeHtml(o.address)+'</small>':'')+'</div><details><summary>Ver pedido</summary>'+o.lines.map(l=>'<div>'+escapeHtml(l.qty)+' × '+escapeHtml(l.name)+' · '+money(l.subtotal)+'</div>').join('')+(o.notes?'<p class="muted">'+escapeHtml(o.notes)+'</p>':'')+'</details><button type="button" class="primary" data-load-customer-order="'+escapeHtml(o.id)+'" '+(customerOrderByMode[mode]===o.id?'disabled':'')+'>'+(customerOrderByMode[mode]===o.id?'Pedido cargado':'Cargar y agregar productos')+'</button></article>').join('')+'</div>':'';}
 function renderCustomerRail(id,list){const section=$(id+'Section'),rail=$(id);if(!section||!rail)return;section.hidden=!list.length;rail.innerHTML=list.map(customerProductCard).join('');}
 function publicCards() {
@@ -250,7 +260,7 @@ function registerSelectMarkup(id,value,label='Caja') {
 function renderAdmin() {
   const today = sales.filter(s=>localDay(s.date)===localDay(new Date()));
   $('app').innerHTML = '<div class="heading"><div><div class="eyebrow">Módulo Dueño</div><h1>Administración</h1></div><button class="primary" data-mode="venta">CAJERO · Cobrar</button></div>'+
-    '<div class="tabs">'+[['resumen','Resumen'],['productos','Productos'],['cajas','Cajas'],['cajeros','Cajeros'],['seguimiento','Seguimiento diario'],['planilla','Planilla de ventas'],['descuento','Descuento contado']].map(([k,v])=>'<button data-tab="'+k+'" class="'+(adminTab===k?'active':'')+'">'+v+'</button>').join('')+'</div><div id="adminContent"></div>';
+    '<div class="tabs">'+[['resumen','Resumen'],['productos','Productos'],['fiado','Fiado'],['cajas','Cajas'],['cajeros','Cajeros'],['seguimiento','Seguimiento diario'],['planilla','Planilla de ventas'],['descuento','Descuento contado']].map(([k,v])=>'<button data-tab="'+k+'" class="'+(adminTab===k?'active':'')+'">'+v+'</button>').join('')+'</div><div id="adminContent"></div>';
   if(adminTab==='resumen') {
     const cashierChips=cashiers.length?'<div class="toolbar">'+cashiers.map(c=>'<button type="button" data-cashier-report="'+escapeHtml(c.id)+'">'+escapeHtml(c.name)+' · Ver planilla</button>').join('')+'</div>':'';
     $('adminContent').innerHTML = '<div class="stats"><div class="stat"><span class="muted">Ventas de hoy</span><b>'+today.length+'</b></div><div class="stat"><span class="muted">Ventas del día</span><b>'+money(today.reduce((n,s)=>n+s.total,0))+'</b></div><div class="stat"><span class="muted">Productos</span><b>'+products.length+'</b></div></div>'+
@@ -282,6 +292,8 @@ function renderAdmin() {
     $('adminSearch').addEventListener('input',e=>{query=e.target.value; adminProducts();});
     $('adminCategory').addEventListener('change',e=>{adminCategory=e.target.value; adminProducts();});
     adminProducts();
+  } else if(adminTab==='fiado') {
+    renderCreditAdmin();
   } else if(adminTab==='cajas') {
     $('adminContent').innerHTML='<section class="panel register-panel"><div class="heading"><div><h2>Cajas y fondo inicial</h2>'+
       '<p class="muted">El fondo se propone al abrir el turno y se suma al efectivo esperado al cierre.</p></div></div>'+
@@ -526,7 +538,12 @@ function renderSeller() {
     ['Efectivo','Débito','Crédito','Transferencia','Otro'].map(v=>'<option '+(payment===v?'selected':'')+'>'+v+'</option>').join('')+
     '</select></label><div class="toolbar"><button id="checkout" class="primary wide" data-checkout>Terminar venta</button></div></aside></div>'+shiftPanelMarkup();
   $('saleSearch').addEventListener('input',e=>{query=e.target.value;saleResults();});
-  $('payment').addEventListener('change',e=>{payment=e.target.value;cartLines();});
+  $('payment').addEventListener('change',e=>{
+    payment=e.target.value;
+    if($('saleCreditBox')) $('saleCreditBox').hidden=payment!=='Fiado';
+    cartLines();
+  });
+  $('saleCreditCustomer')?.addEventListener('change',e=>{selectedCreditCustomerId=e.target.value;});
   saleResults(); cartLines(); bindShiftPanel(); renderIncomingOrders();
 }
 function renderSale() {
@@ -539,7 +556,10 @@ function renderSale() {
     '<div id="saleResults" class="results"></div><div id="quickProducts"></div></section>'+
     '<aside class="panel sale-order"><div class="heading"><h2>Pedido actual</h2><button data-clear>Vaciar</button></div>'+
     '<div id="cartLines"></div><div id="cartDiscount" class="discount-breakdown" hidden></div><div class="total"><span>Total</span><b id="cartTotal"></b></div>'+
-    '<label>Forma de pago<select id="payment">'+['Efectivo','Débito','Crédito','Transferencia','Otro'].map(v=>'<option '+(payment===v?'selected':'')+'>'+v+'</option>').join('')+'</select></label>'+
+    '<label>Forma de pago<select id="payment">'+['Efectivo','Débito','Crédito','Transferencia','Fiado','Otro'].map(v=>'<option '+(payment===v?'selected':'')+'>'+v+'</option>').join('')+'</select></label>'+
+    '<div id="saleCreditBox" '+(payment==='Fiado'?'':'hidden')+' style="margin-top:8px"><label>Cliente Fiado (DNI o escaneá su QR)<select id="saleCreditCustomer"><option value="">Elegir cliente…</option>'+
+    creditState.customers.map(c=>'<option value="'+escapeHtml(c.id)+'" '+(selectedCreditCustomerId===c.id?'selected':'')+'>'+escapeHtml(c.name)+' · DNI '+escapeHtml(c.dni)+' (Debe '+money(c.balance)+')</option>').join('')+
+    '</select></label></div>'+
     '<div class="toolbar"><button id="checkout" class="primary wide" data-checkout>Confirmar venta</button></div></aside></div>'+shiftPanelMarkup();
   $('saleSearch').addEventListener('input',e=>{query=e.target.value; saleResults();});
   $('operator').addEventListener('input',e=>operators[mode]=e.target.value);
@@ -550,7 +570,12 @@ function renderSale() {
     const label=document.querySelector('.operator-heading small');
     if(label)label.textContent='Caja · '+(registers.find(r=>r.id===selectedRegisterId)?.name||'');
   });
-  $('payment').addEventListener('change',e=>{payment=e.target.value;cartLines();});
+  $('payment').addEventListener('change',e=>{
+    payment=e.target.value;
+    if($('saleCreditBox')) $('saleCreditBox').hidden=payment!=='Fiado';
+    cartLines();
+  });
+  $('saleCreditCustomer')?.addEventListener('change',e=>{selectedCreditCustomerId=e.target.value;});
   saleResults(); cartLines(); bindShiftPanel(); renderIncomingOrders();
 }
 function saleResults() {
@@ -728,8 +753,23 @@ $('weightDialog').addEventListener('close',()=>{
   weightProductId=null; resumeScannerAfterWeight=false; editingWeight=false;
   if(resume&&saleModes.includes(mode))setTimeout(()=>{if(!$('weightDialog').open&&!$('cameraDialog').open)startCamera('sale');},150);
 });
+function findCreditCustomerByCode(code) {
+  const raw=String(code||'').trim();
+  const dniMatch=raw.match(/^QUVIG-DNI-(\d{6,12})$/i)||raw.match(/^(\d{6,12})$/);
+  if(!dniMatch)return null;
+  return creditState.customers.find(c=>c.dni===dniMatch[1])||null;
+}
 function addCode(code) {
   const value=String(code||'').trim(); if(!value) return;
+  const creditCust=findCreditCustomerByCode(value);
+  if(creditCust){
+    payment='Fiado'; selectedCreditCustomerId=creditCust.id;
+    if($('payment')) $('payment').value='Fiado';
+    if($('saleCreditBox')) $('saleCreditBox').hidden=false;
+    if($('saleCreditCustomer')) $('saleCreditCustomer').value=creditCust.id;
+    toast('Cliente Fiado: '+creditCust.name+' · Deuda actual: '+money(creditCust.balance));
+    return;
+  }
   const p=products.find(p=>p.barcode===value||p.id===value);
   if(p) addProduct(p.id); else toast('Código sin asociar. Cargalo en Administrador → Productos.');
 }
@@ -770,7 +810,7 @@ async function checkout() {
   if(busy||!carts[mode]?.size)return;
   const current=mode; busy=true; cartLines();
   try {
-    const sale=await api('sales',{lines:[...carts[current]].map(([id,qty])=>({id,qty})),operator:operators[current],registerId:selectedRegisterId,payment,orderId:customerOrderByMode[current]||''});
+    const sale=await api('sales',{lines:[...carts[current]].map(([id,qty])=>({id,qty})),operator:operators[current],registerId:selectedRegisterId,payment,creditCustomerId:payment==='Fiado'?selectedCreditCustomerId:'',orderId:customerOrderByMode[current]||''});
     carts[current].clear(); customerOrderByMode[current]=''; try { await refresh(); } catch {}
     if(mode===current) {query=''; render();}
     toast('Venta registrada · '+money(sale.total));
@@ -948,6 +988,8 @@ async function startCamera(target) {
       lastCode=code; lastCodeAt=now;
       navigator.vibrate?.(50);
       if(target==='editor'){acceptCameraCode(code);return;}
+      const creditCust=findCreditCustomerByCode(code);
+      if(creditCust&&saleModes.includes(mode)){$('cameraDialog').close();addCode(code);return;}
       const product=products.find(p=>String(p.barcode||'').trim()===code||String(p.id)===code);
       previewCameraProduct(product);
     };
@@ -1265,4 +1307,98 @@ setInterval(async()=>{
     if(saleModes.includes(mode)&&shiftExpanded&&!$('shiftPanel')?.contains(document.activeElement))loadShift();
   }catch{}
 },10000);
+function applyZoom(level) {
+  const next=['normal','lg','xl'].includes(level)?level:'normal';
+  if(next==='normal') delete document.documentElement.dataset.zoom;
+  else document.documentElement.dataset.zoom=next;
+  localStorage.setItem('quvig-zoom',next);
+  const btn=$('zoomToggle');
+  if(btn){
+    btn.dataset.level=next;
+    btn.textContent=next==='normal'?'🔍 Zoom':next==='lg'?'🔍 Zoom +':'🔍 Zoom ++';
+  }
+}
+$('zoomToggle')?.addEventListener('click',()=>{
+  const cur=document.documentElement.dataset.zoom||'normal';
+  applyZoom(cur==='normal'?'lg':cur==='lg'?'xl':'normal');
+});
+applyZoom(localStorage.getItem('quvig-zoom')||'normal');
+
+function showCreditQr(customer) {
+  const code=customer.code||('QUVIG-DNI-'+customer.dni);
+  const matrix=new ZXing.QRCodeWriter().encode(code,ZXing.BarcodeFormat.QR_CODE,240,240,new Map());
+  const canvas=$('creditQrCanvas');
+  canvas.width=matrix.getWidth(); canvas.height=matrix.getHeight();
+  const ctx=canvas.getContext('2d');
+  ctx.fillStyle='#fff'; ctx.fillRect(0,0,canvas.width,canvas.height);
+  ctx.fillStyle='#122930';
+  for(let y=0;y<matrix.getHeight();y++) for(let x=0;x<matrix.getWidth();x++) if(matrix.get(x,y)) ctx.fillRect(x,y,1,1);
+  $('creditQrName').textContent=customer.name;
+  $('creditCardTitle').textContent=customer.name;
+  $('creditCardDni').textContent='DNI '+customer.dni;
+  $('creditCardCode').textContent=code;
+  $('creditQrDialog').showModal();
+}
+$('printCreditCard')?.addEventListener('click',()=>{window.print();});
+$('creditCustomerForm')?.addEventListener('submit',async e=>{
+  e.preventDefault();
+  const form=e.currentTarget, body=Object.fromEntries(new FormData(form));
+  $('creditCustomerError').textContent='';
+  try{
+    const saved=await api('credit/customers',body);
+    creditState=await api('credit');
+    $('creditCustomerDialog').close();
+    renderAdmin();
+    toast('Cliente de Fiado guardado.');
+    if(!body.id) showCreditQr(saved);
+  }catch(err){$('creditCustomerError').textContent=err.message;}
+});
+
+function renderCreditAdmin() {
+  const customers=creditState.customers||[];
+  const detailCust=activeCreditDetailId?customers.find(c=>c.id===activeCreditDetailId):null;
+  if(detailCust){
+    const entries=(creditState.entries||[]).filter(e=>e.customerId===detailCust.id);
+    const pays=(creditState.payments||[]).filter(p=>p.customerId===detailCust.id);
+    $('adminContent').innerHTML=
+      '<section class="panel sheet-header"><div class="heading"><div><button type="button" id="backToCreditList">← Volver a Fiado</button><h2>'+escapeHtml(detailCust.name)+' · DNI '+escapeHtml(detailCust.dni)+'</h2><p class="muted">'+escapeHtml([detailCust.phone,detailCust.address,detailCust.notes].filter(Boolean).join(' · ')||'Sin observaciones')+'</p></div>'+
+      '<div class="actions"><button type="button" id="detailCreditQr">Ver / Imprimir QR</button></div></div>'+
+      '<div class="stats"><div class="stat"><span class="muted">Deuda actualizada (al día)</span><b>'+money(detailCust.balance)+'</b></div><div class="stat"><span class="muted">Pedidos pendientes</span><b>'+detailCust.pendingCount+'</b></div><div class="stat"><span class="muted">Abonos a cuenta</span><b>'+money(detailCust.paidCredit)+'</b></div></div>'+
+      (detailCust.balance>0?'<form id="creditPayForm" class="toolbar"><label>Importe a cobrar ($)<input name="amount" type="number" min="0.01" step="0.01" value="'+detailCust.balance+'" required></label><label>Forma de pago<select name="payment"><option>Efectivo</option><option>Transferencia</option><option>Débito</option><option>Crédito</option></select></label><button class="primary" type="submit">Registrar pago / Saldar</button></form>':'<p class="ok-summary">✓ Cuenta al día (sin deuda pendiente).</p>')+
+      '</section>'+
+      '<section class="panel sheet-section"><h3>Detalle de consumos Fiado (recalculado al precio de hoy)</h3>'+(entries.length?'<div class="table-wrap"><table class="excel-table"><thead><tr><th>Fecha</th><th>Productos</th><th>Original</th><th>Valor hoy</th><th>Estado</th></tr></thead><tbody>'+
+      entries.map(e=>'<tr><td>'+new Date(e.date).toLocaleDateString('es-AR')+' '+localHHMM(e.date)+'</td><td>'+e.lines.map(l=>escapeHtml(l.qty)+'× '+escapeHtml(l.name)+' ('+money(l.currentPrice)+' c/u hoy)').join('<br>')+'</td><td>'+money(e.originalTotal)+'</td><td><b>'+money(e.currentTotal)+'</b></td><td>'+(e.paidAt?'<span class="ok-badge">Pagado</span>':'<span class="late-badge">Pendiente</span>')+'</td></tr>').join('')+
+      '</tbody></table></div>':'<p class="empty">Todavía no tiene consumos fiados.</p>')+'</section>'+
+      '<section class="panel sheet-section"><h3>Historial de pagos</h3>'+(pays.length?'<div class="table-wrap"><table class="excel-table"><thead><tr><th>Fecha</th><th>Forma de pago</th><th>Importe</th></tr></thead><tbody>'+
+      pays.map(p=>'<tr><td>'+new Date(p.date).toLocaleDateString('es-AR')+' '+localHHMM(p.date)+'</td><td>'+escapeHtml(p.payment)+'</td><td><b>'+money(p.amount)+'</b></td></tr>').join('')+
+      '</tbody></table></div>':'<p class="empty">Sin pagos registrados.</p>')+'</section>';
+    $('backToCreditList').addEventListener('click',()=>{activeCreditDetailId='';renderCreditAdmin();});
+    $('detailCreditQr').addEventListener('click',()=>showCreditQr(detailCust));
+    $('creditPayForm')?.addEventListener('submit',async e=>{
+      e.preventDefault();
+      const body=Object.fromEntries(new FormData(e.currentTarget));
+      body.customerId=detailCust.id; body.amount=Number(body.amount); body.operator='Dueño';
+      try{creditState=await api('credit/pay',body);renderCreditAdmin();toast('Pago registrado.');}
+      catch(err){toast(err.message);}
+    });
+    return;
+  }
+  const totalFiado=customers.reduce((n,c)=>n+c.balance,0);
+  $('adminContent').innerHTML=
+    '<div class="stats"><div class="stat"><span class="muted">Clientes habilitados</span><b>'+customers.length+'</b></div><div class="stat"><span class="muted">Total Fiado al día</span><b>'+money(totalFiado)+'</b></div></div>'+
+    '<section class="panel"><div class="heading"><div><h2>Clientes de Fiado</h2><p class="muted">Los saldos se actualizan automáticamente al precio vigente del día. Tocá un cliente para ver su cuenta o imprimir su QR.</p></div><button type="button" class="primary" id="openNewCreditCustomer">+ Nuevo cliente Fiado</button></div>'+
+    (customers.length?'<div class="table-wrap"><table class="excel-table"><thead><tr><th>Cliente</th><th>DNI</th><th>Deuda al día</th><th>Pendientes</th><th>Credencial</th><th>Cuenta</th></tr></thead><tbody>'+
+    customers.map(c=>'<tr><td><b>'+escapeHtml(c.name)+'</b><div class="muted">'+escapeHtml(c.phone||c.address||'')+'</div></td><td>'+escapeHtml(c.dni)+'</td><td><b>'+money(c.balance)+'</b></td><td>'+c.pendingCount+'</td><td><button type="button" data-credit-qr="'+escapeHtml(c.id)+'">Ver / Imprimir QR</button></td><td><button type="button" class="primary" data-credit-detail="'+escapeHtml(c.id)+'">Ver cuenta</button></td></tr>').join('')+
+    '</tbody></table></div>':'<p class="empty">Todavía no hay clientes registrados para Fiado.</p>')+'</section>';
+  $('openNewCreditCustomer').addEventListener('click',()=>{
+    const f=$('creditCustomerForm'); f.reset(); f.elements.id.value=''; $('creditCustomerError').textContent=''; $('creditCustomerTitle').textContent='Nuevo cliente de Fiado'; $('creditCustomerDialog').showModal();
+  });
+  document.querySelectorAll('[data-credit-qr]').forEach(b=>b.addEventListener('click',()=>{
+    const c=customers.find(x=>x.id===b.dataset.creditQr); if(c)showCreditQr(c);
+  }));
+  document.querySelectorAll('[data-credit-detail]').forEach(b=>b.addEventListener('click',()=>{
+    activeCreditDetailId=b.dataset.creditDetail; renderCreditAdmin();
+  }));
+}
+
 init();
