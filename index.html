@@ -72,6 +72,16 @@
   <p class="muted">El cliente escanea este código, arma su pedido y lo envía directamente a esta caja.</p><div class="register-qr-wrap"><canvas id="registerQr" width="320" height="320" aria-label="Código QR para pedir en esta caja"></canvas></div>
   <a id="registerQrLink" class="register-qr-link" target="_blank" rel="noopener"></a>
  </dialog>
+ <dialog id="cashierDialog"><form id="cashierCreateForm">
+  <div class="heading"><h2>Crear Cajero</h2><button type="button" data-close="cashierDialog">Cerrar</button></div>
+  <p class="muted">Asigná usuario, PIN, horario de entrada esperado y caja.</p>
+  <label>Nombre del cajero<input name="name" maxlength="70" required></label>
+  <label>Usuario<input name="username" maxlength="40" autocomplete="off" required></label>
+  <label>PIN (4 a 8 dígitos)<input name="pin" type="password" inputmode="numeric" pattern="[0-9]{4,8}" minlength="4" maxlength="8" autocomplete="new-password" required></label>
+  <div class="fields"><label>Entrada esperada<input name="expectedStartTime" type="time" value="09:00" required></label><label>Caja asignada<select name="registerId" id="cashierRegister" required></select></label></div>
+  <p id="cashierFormError" class="error" role="status"></p>
+  <button class="primary" type="submit">Guardar cajero</button>
+ </form></dialog>
  <script src="/zxing.min.js"></script>
  <script src="/quvig.js"></script>
 </body>
