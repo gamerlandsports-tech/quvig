@@ -985,22 +985,105 @@ $('cameraSelect')?.addEventListener('change', e => {
   if ($('cameraDialog').open) startCamera(cameraTarget);
 });
 $('cameraDialog').addEventListener('close',stopCamera);
-async function identifyProductImage(imageDataUrl) {
+let localVisionModel = null, localVisionPromise = null;
+function loadScriptOnce(src) {
+  return new Promise((resolve, reject) => {
+    if (document.querySelector('script[src="' + src + '"]')) { resolve(); return; }
+    const s = document.createElement('script');
+    s.src = src; s.async = true;
+    s.onload = resolve;
+    s.onerror = () => reject(Error('No se pudo cargar el motor visual local.'));
+    document.head.appendChild(s);
+  });
+}
+async function getLocalVisionModel() {
+  if (localVisionModel) return localVisionModel;
+  if (!localVisionPromise) {
+    localVisionPromise = (async () => {
+      await loadScriptOnce('https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.22.0/dist/tf.min.js');
+      await loadScriptOnce('https://cdn.jsdelivr.net/npm/@tensorflow-models/mobilenet@2.1.1/dist/mobilenet.min.js');
+      localVisionModel = await window.mobilenet.load({ version: 2, alpha: 1.0 });
+      return localVisionModel;
+    })().catch(err => { localVisionPromise = null; throw err; });
+  }
+  return localVisionPromise;
+}
+const visionClassMap = [
+  [/banana/, ['banana', 'bananas']],
+  [/orange|mandarin|tangerine/, ['naranja', 'mandarina']],
+  [/lemon/, ['limon']],
+  [/granny smith|apple|pomegranate|fig/, ['manzana']],
+  [/strawberry/, ['frutilla']],
+  [/pineapple/, ['anana']],
+  [/watermelon/, ['sandia']],
+  [/broccoli/, ['brocoli']],
+  [/cauliflower/, ['coliflor']],
+  [/cabbage|lettuce/, ['lechuga', 'repollo']],
+  [/cucumber|zucchini/, ['pepino', 'zapallito']],
+  [/bell pepper|chili/, ['morron', 'pimiento', 'aji']],
+  [/carrot/, ['zanahoria']],
+  [/tomato/, ['tomate']],
+  [/potato|yam|turnip/, ['papa', 'batata']],
+  [/onion|garlic/, ['cebolla', 'ajo']],
+  [/corn/, ['choclo']],
+  [/mushroom/, ['champinon']],
+  [/pop bottle|soda/, ['gaseosa', 'coca', 'pepsi', 'sprite', 'fanta']],
+  [/water bottle|water jug/, ['agua']],
+  [/beer bottle|beer glass/, ['cerveza']],
+  [/wine bottle/, ['vino']],
+  [/milk|jug|pitcher/, ['leche', 'yogur', 'jugo']],
+  [/ice cream|ice lolly|popsicle/, ['helado']],
+  [/french loaf|bagel|pretzel|bakery|bread|dough/, ['pan', 'galleta', 'factura']],
+  [/chocolate|truffle|candy/, ['chocolate', 'alfajor', 'galletita', 'golosina']],
+  [/coffee|espresso|cup/, ['cafe', 'te', 'yerba']],
+  [/packet|envelope|bag|pouch/, ['yerba', 'fideos', 'arroz', 'azucar', 'harina', 'galletitas', 'papas']],
+  [/soap|lotion|detergent|spray/, ['detergente', 'lavandina', 'jabon', 'shampoo', 'limpieza']],
+  [/toilet tissue|paper towel/, ['papel', 'servilleta']]
+];
+function matchVisionPredictions(predictions) {
+  const terms = [];
+  const rawLabels = [];
+  for (const pred of predictions || []) {
+    const cls = norm(pred.className || '');
+    rawLabels.push(cls.split(',')[0].trim());
+    for (const [rx, esWords] of visionClassMap) {
+      if (rx.test(cls)) terms.push(...esWords);
+    }
+    for (const w of cls.split(/[\s,_-]+/)) {
+      if (w.length >= 3) terms.push(w);
+    }
+  }
+  const uniqueTerms = [...new Set(terms)];
+  const scored = products.map(p => {
+    const hay = norm([p.name, p.brand, p.size, p.category].join(' '));
+    const nameN = norm(p.name), brandN = norm(p.brand);
+    let score = 0;
+    for (const t of uniqueTerms) {
+      if (nameN.includes(t)) score += 10;
+      else if (brandN && brandN.includes(t)) score += 7;
+      else if (hay.includes(t)) score += 4;
+    }
+    return { p, score };
+  }).filter(x => x.score > 0).sort((a, b) => b.score - a.score);
+  return { label: rawLabels[0] || '', matches: scored.map(x => x.p) };
+}
+async function identifyProductElement(sourceEl) {
   const box=$('cameraPhotoMatches');
   $('cameraPreview').hidden=true;
   if(box){box.hidden=true;box.innerHTML='';}
-  cameraMessage('Reconociendo imagen…');
-  const res=await api('recognize-photo',{image:imageDataUrl});
+  cameraMessage(localVisionModel ? 'Reconociendo objeto…' : 'Cargando reconocimiento visual gratuito (solo la primera vez)…');
+  const model = await getLocalVisionModel();
+  const predictions = await model.classify(sourceEl, 5);
   if(!$('cameraDialog').open)return false;
-  const list=res.matches||[];
-  if(!list.length){
-    const label=res.detected?.productName||'el producto';
-    cameraMessage('Vi «'+label+'», pero no encontré un producto equivalente en tu catálogo.');
+  const { label, matches } = matchVisionPredictions(predictions);
+  if(!matches.length){
+    cameraMessage('Observo «'+(label||'objeto sin coincidencia')+'», pero no encontré un producto equivalente en tu catálogo.');
     return false;
   }
-  const best=list[0];
+  const best = matches[0];
   navigator.vibrate?.(50);
   $('cameraDialog').close();
+  toast('Detectado ('+label+'): '+best.name);
   if(isWeighted(best)){
     openWeight(best,false,false);
   }else if(saleModes.includes(mode)){
@@ -1018,10 +1101,10 @@ $('cameraFromImageBtn')?.addEventListener('click',async()=>{
   }
   btn.disabled=true;
   try{
-    const w=Math.min(640,video.videoWidth), h=Math.max(1,Math.round(video.videoHeight*(w/video.videoWidth)));
+    const w=Math.min(320,video.videoWidth), h=Math.max(1,Math.round(video.videoHeight*(w/video.videoWidth)));
     const canvas=document.createElement('canvas'); canvas.width=w; canvas.height=h;
     canvas.getContext('2d').drawImage(video,0,0,w,h);
-    await identifyProductImage(canvas.toDataURL('image/jpeg',0.82));
+    await identifyProductElement(canvas);
   }catch(err){
     cameraMessage(err.message||'No se pudo reconocer la imagen.');
   }finally{
@@ -1036,10 +1119,7 @@ $('cameraPhotoFile')?.addEventListener('change',e=>{
   reader.onload=()=>{
     const img=new Image();
     img.onload=async()=>{
-      const w=Math.min(640,img.width), h=Math.max(1,Math.round(img.height*(w/img.width)));
-      const canvas=document.createElement('canvas'); canvas.width=w; canvas.height=h;
-      canvas.getContext('2d').drawImage(img,0,0,w,h);
-      try{await identifyProductImage(canvas.toDataURL('image/jpeg',0.82),false);}
+      try{await identifyProductElement(img);}
       catch(err){cameraMessage(err.message||'No se pudo identificar la foto.');}
     };
     img.src=String(reader.result||'');
