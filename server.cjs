@@ -320,7 +320,7 @@ const handleRequest=async (req, res) => {
       const match = rawImg.match(/^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/);
       if (!match) throw Error('Imagen inválida para analizar.');
       const [, mimeType, base64Data] = match;
-      const prompt = 'Identificá el producto de almacén, verdulería, bebidas, lácteos, limpieza o kiosco que aparece en la foto. Respondé ÚNICAMENTE con JSON válido sin markdown: {"productName":"nombre genérico corto en español argentino (ej: papa, banana, yogur, yerba mate, gaseosa cola)","brand":"marca visible o vacío","category":"rubro probable","keywords":["palabra1","palabra2","palabra3"]}';
+      const prompt = 'Mirás el frame en vivo de la cámara de un comercio. Si NO hay un producto claro de almacén, verdulería, bebidas, lácteos, limpieza, carnicería o kiosco en el centro, respondé {"productName":"","brand":"","category":"","keywords":[]}. Si SÍ hay un producto claro, respondé ÚNICAMENTE JSON válido sin markdown: {"productName":"nombre corto en español argentino (ej: papa, banana, yogur, yerba mate, gaseosa cola)","brand":"marca visible o vacío","category":"rubro probable","keywords":["palabra1","palabra2","palabra3"]}';
       const gRes = await fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-latest:generateContent?key=' + encodeURIComponent(geminiApiKey), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
