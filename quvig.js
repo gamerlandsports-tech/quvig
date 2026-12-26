@@ -914,8 +914,8 @@ $('productForm').elements.category.addEventListener('change',()=>{
   const form=$('productForm');
   if(!form.elements.photo.value) $('productPhotoPreview').src=defaultPhotoFor({category:form.elements.category.value,name:form.elements.name.value});
 });
-$('productPhotoFile')?.addEventListener('change',e=>{
-  const file=e.target.files?.[0]; if(!file)return;
+function handleProductPhotoFile(file) {
+  if(!file)return;
   const reader=new FileReader();
   reader.onload=()=>{
     const img=new Image();
@@ -932,11 +932,14 @@ $('productPhotoFile')?.addEventListener('change',e=>{
     img.src=String(reader.result||'');
   };
   reader.readAsDataURL(file);
-});
+}
+$('productPhotoFile')?.addEventListener('change',e=>handleProductPhotoFile(e.target.files?.[0]));
+$('productPhotoCamera')?.addEventListener('change',e=>{handleProductPhotoFile(e.target.files?.[0]);e.target.value='';});
 $('productPhotoClear')?.addEventListener('click',()=>{
   const form=$('productForm');
   form.elements.photo.value='';
   if($('productPhotoFile')) $('productPhotoFile').value='';
+  if($('productPhotoCamera')) $('productPhotoCamera').value='';
   $('productPhotoPreview').src=defaultPhotoFor({category:form.elements.category.value,name:form.elements.name.value});
 });
 $('productForm').addEventListener('submit',async e=>{
@@ -1067,23 +1070,62 @@ function matchVisionPredictions(predictions) {
   }).filter(x => x.score > 0).sort((a, b) => b.score - a.score);
   return { label: rawLabels[0] || '', matches: scored.map(x => x.p) };
 }
+const productEmbeddingCache = new Map();
+function cosineSim(a, b) {
+  let dot = 0, na = 0, nb = 0;
+  for (let i = 0; i < a.length; i++) { dot += a[i] * b[i]; na += a[i] * a[i]; nb += b[i] * b[i]; }
+  return na && nb ? dot / (Math.sqrt(na) * Math.sqrt(nb)) : 0;
+}
+function loadImageForVision(src) {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.onload = () => resolve(img);
+    img.onerror = reject;
+    img.src = src;
+  });
+}
+async function matchBySavedPhotos(model, queryVec) {
+  const withRealPhoto = products.filter(p => p.photo && !p.photo.startsWith('/rubros/'));
+  let best = null, bestSim = 0;
+  for (const p of withRealPhoto) {
+    let entry = productEmbeddingCache.get(p.id);
+    if (!entry || entry.photo !== p.photo) {
+      try {
+        const img = await loadImageForVision(p.photo);
+        const t = model.infer(img, true);
+        const vec = await t.data();
+        t.dispose();
+        entry = { photo: p.photo, vec };
+        productEmbeddingCache.set(p.id, entry);
+      } catch { continue; }
+    }
+    const sim = cosineSim(queryVec, entry.vec);
+    if (sim > bestSim) { bestSim = sim; best = p; }
+  }
+  return bestSim >= 0.72 ? { product: best, similarity: bestSim } : null;
+}
 async function identifyProductElement(sourceEl) {
   const box=$('cameraPhotoMatches');
   $('cameraPreview').hidden=true;
   if(box){box.hidden=true;box.innerHTML='';}
   cameraMessage(localVisionModel ? 'Reconociendo objeto…' : 'Cargando reconocimiento visual gratuito (solo la primera vez)…');
   const model = await getLocalVisionModel();
+  const qTensor = model.infer(sourceEl, true);
+  const qVec = await qTensor.data();
+  qTensor.dispose();
+  const photoHit = await matchBySavedPhotos(model, qVec);
   const predictions = await model.classify(sourceEl, 5);
   if(!$('cameraDialog').open)return false;
   const { label, matches } = matchVisionPredictions(predictions);
-  if(!matches.length){
+  const best = photoHit?.product || matches[0];
+  if(!best){
     cameraMessage('Observo «'+(label||'objeto sin coincidencia')+'», pero no encontré un producto equivalente en tu catálogo.');
     return false;
   }
-  const best = matches[0];
   navigator.vibrate?.(50);
   $('cameraDialog').close();
-  toast('Detectado ('+label+'): '+best.name);
+  toast(photoHit ? 'Reconocido por foto guardada: '+best.name : 'Detectado ('+label+'): '+best.name);
   if(isWeighted(best)){
     openWeight(best,false,false);
   }else if(saleModes.includes(mode)){
