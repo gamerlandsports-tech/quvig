@@ -940,28 +940,35 @@ function openEditorWithPrefill(prefill) {
 }
 let editorVisionPhotos = [];
 const visionHints = ['De frente','Otro ángulo / girado','Otro tamaño o unidad','Más cerca (textura)','Sobre balanza o mostrador'];
+const MAX_VISION_PHOTOS = 5;
 function renderVisionThumbs() {
-  const box=$('visionThumbs'), badge=$('visionCountBadge'), snapBtn=$('cameraTrainSnapBtn');
+  const box=$('visionThumbs'), badge=$('visionCountBadge'), snapBtn=$('cameraTrainSnapBtn'), trainBtn=$('trainCameraBtn'), extraLbl=$('visionExtraFile')?.parentElement;
   const count=editorVisionPhotos.length;
-  if(badge) badge.textContent=count+' / 5 fotos'+(count>=5?' ✓':'');
-  if(snapBtn) snapBtn.textContent='📸 Capturar muestra ('+count+'/5)'+(count<5?' · '+visionHints[count]:' · Listo');
+  if(badge) badge.textContent=count+' / '+MAX_VISION_PHOTOS+' fotos'+(count>=MAX_VISION_PHOTOS?' ✓':'');
+  if(snapBtn){
+    snapBtn.disabled=count>=MAX_VISION_PHOTOS;
+    snapBtn.textContent=count>=MAX_VISION_PHOTOS?'✓ 5/5 fotos completas':'📸 Capturar muestra ('+count+'/5) · '+visionHints[count];
+  }
+  if(trainBtn) trainBtn.disabled=count>=MAX_VISION_PHOTOS;
+  if(extraLbl) extraLbl.classList.toggle('hidden', count>=MAX_VISION_PHOTOS);
   if(box) box.innerHTML=editorVisionPhotos.map((src,i)=>'<div class="vision-thumb"><img src="'+src+'" alt="Muestra '+(i+1)+'"><button type="button" data-remove-vision="'+i+'" aria-label="Quitar">✕</button></div>').join('');
 }
 function addVisionSampleFromSource(el) {
+  if(editorVisionPhotos.length>=MAX_VISION_PHOTOS){renderVisionThumbs();return false;}
   const size=160;
   const minSide=Math.min(el.videoWidth||el.width, el.videoHeight||el.height);
   const sx=Math.max(0,Math.round(((el.videoWidth||el.width)-minSide)/2));
   const sy=Math.max(0,Math.round(((el.videoHeight||el.height)-minSide)/2));
   const canvas=document.createElement('canvas'); canvas.width=size; canvas.height=size;
   canvas.getContext('2d').drawImage(el,sx,sy,minSide,minSide,0,0,size,size);
-  const dataUrl=canvas.toDataURL('image/jpeg',0.76);
-  if(editorVisionPhotos.length>=8) editorVisionPhotos.shift();
+  const dataUrl=canvas.toDataURL('image/jpeg',0.78);
   editorVisionPhotos.push(dataUrl);
   if(!$('productForm').elements.photo.value){
     $('productForm').elements.photo.value=dataUrl;
     $('productPhotoPreview').src=dataUrl;
   }
   renderVisionThumbs();
+  return true;
 }
 function editProduct(id, bulkName, type='granel') {
   const p=products.find(x=>x.id===id)||(bulkName?
@@ -975,7 +982,7 @@ function editProduct(id, bulkName, type='granel') {
   for(const field of ['id','name','brand','size','price','offerPrice','stock','category','barcode','photo']) form.elements[field].value=p[field]??'';
   form.elements.presentationType.value=presentationOf(p);
   $('productPhotoPreview').src=p.photo||defaultPhotoFor(p);
-  editorVisionPhotos=Array.isArray(p.visionPhotos)?p.visionPhotos.slice():[];
+  editorVisionPhotos=Array.isArray(p.visionPhotos)?p.visionPhotos.slice(0,MAX_VISION_PHOTOS):[];
   renderVisionThumbs();
   $('editorTitle').textContent=id?'Editar producto':bulkName?'Nueva presentación':'Nuevo producto'; $('formError').textContent=''; $('editor').showModal();
 }
@@ -1186,38 +1193,137 @@ function loadImageForVision(src) {
     img.src = src;
   });
 }
-async function matchBySavedPhotos(model, queryVec) {
+function l2Normalize(arr) {
+  let normSq = 0;
+  for (let i = 0; i < arr.length; i++) normSq += arr[i] * arr[i];
+  const inv = normSq > 0 ? 1 / Math.sqrt(normSq) : 1;
+  const out = new Float32Array(arr.length);
+  for (let i = 0; i < arr.length; i++) out[i] = arr[i] * inv;
+  return out;
+}
+function extractVisualFeatures(model, sourceEl) {
+  const size = 160;
+  const canvas = document.createElement('canvas');
+  canvas.width = size; canvas.height = size;
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  const sw = sourceEl.videoWidth || sourceEl.naturalWidth || sourceEl.width || size;
+  const sh = sourceEl.videoHeight || sourceEl.naturalHeight || sourceEl.height || size;
+  const side = Math.min(sw, sh);
+  const sx = Math.max(0, Math.round((sw - side) / 2));
+  const sy = Math.max(0, Math.round((sh - side) / 2));
+  // Auto-normalize brightness/contrast slightly to handle dim/bright store lighting
+  ctx.filter = 'contrast(1.12) saturate(1.1)';
+  ctx.drawImage(sourceEl, sx, sy, side, side, 0, 0, size, size);
+  const imgData = ctx.getImageData(0, 0, size, size).data;
+
+  // 1. Lighting-invariant HSV histogram (12 hue bins x 3 sat/val bands = 36 dims)
+  const hsvHist = new Float32Array(36);
+  // 2. 3x3 spatial color signature (27 dims)
+  const grid = new Float32Array(27);
+  const gridCount = new Float32Array(9);
+  // 3. Center vs border luminance & texture contrast (8 dims)
+  const edgeHist = new Float32Array(8);
+
+  for (let y = 0; y < size; y += 2) {
+    const gy = Math.min(2, Math.floor((y / size) * 3));
+    for (let x = 0; x < size; x += 2) {
+      const gx = Math.min(2, Math.floor((x / size) * 3));
+      const idx = (y * size + x) * 4;
+      const r = imgData[idx] / 255, g = imgData[idx + 1] / 255, b = imgData[idx + 2] / 255;
+      const max = Math.max(r, g, b), min = Math.min(r, g, b), d = max - min;
+      const v = max, s = max === 0 ? 0 : d / max;
+      let h = 0;
+      if (d > 0) {
+        if (max === r) h = ((g - b) / d + (g < b ? 6 : 0)) / 6;
+        else if (max === g) h = ((b - r) / d + 2) / 6;
+        else h = ((r - g) / d + 4) / 6;
+      }
+      // Weight center pixels 2x higher than background edges
+      const cx = (x / size) - 0.5, cy = (y / size) - 0.5;
+      const w = (cx * cx + cy * cy < 0.14) ? 2.0 : 0.7;
+      const hBin = Math.min(11, Math.floor(h * 12));
+      const svBin = s < 0.18 ? (v < 0.45 ? 0 : 1) : 2;
+      hsvHist[hBin * 3 + svBin] += w;
+
+      const gIdx = gy * 3 + gx;
+      grid[gIdx * 3] += r; grid[gIdx * 3 + 1] += g; grid[gIdx * 3 + 2] += b;
+      gridCount[gIdx]++;
+
+      if (x + 2 < size && y + 2 < size) {
+        const idxR = (y * size + (x + 2)) * 4;
+        const idxD = ((y + 2) * size + x) * 4;
+        const lum = 0.299 * r + 0.587 * g + 0.114 * b;
+        const lumR = (0.299 * imgData[idxR] + 0.587 * imgData[idxR + 1] + 0.114 * imgData[idxR + 2]) / 255;
+        const lumD = (0.299 * imgData[idxD] + 0.587 * imgData[idxD + 1] + 0.114 * imgData[idxD + 2]) / 255;
+        const grad = Math.min(1, Math.abs(lum - lumR) + Math.abs(lum - lumD));
+        edgeHist[Math.min(7, Math.floor(grad * 8))] += w;
+      }
+    }
+  }
+  for (let i = 0; i < 9; i++) {
+    if (gridCount[i]) { grid[i * 3] /= gridCount[i]; grid[i * 3 + 1] /= gridCount[i]; grid[i * 3 + 2] /= gridCount[i]; }
+  }
+  const t = model.infer(canvas, true);
+  return t.data().then(rawVec => {
+    t.dispose();
+    return {
+      vec: l2Normalize(rawVec),
+      hsv: l2Normalize(hsvHist),
+      grid: l2Normalize(grid),
+      edge: l2Normalize(edgeHist),
+      canvas
+    };
+  });
+}
+function compareVisualFeatures(a, b) {
+  const sem = cosineSim(a.vec, b.vec);
+  const col = cosineSim(a.hsv, b.hsv);
+  const spa = cosineSim(a.grid, b.grid);
+  const tex = cosineSim(a.edge, b.edge);
+  return 0.56 * sem + 0.24 * col + 0.12 * spa + 0.08 * tex;
+}
+async function matchBySavedPhotos(model, queryFeatsList) {
   const candidates = products.filter(p => (Array.isArray(p.visionPhotos) && p.visionPhotos.length) || (p.photo && !p.photo.startsWith('/rubros/')));
-  let best = null, bestScore = 0;
+  const ranked = [];
   for (const p of candidates) {
     const photos = [...(Array.isArray(p.visionPhotos) ? p.visionPhotos : [])];
     if (p.photo && !p.photo.startsWith('/rubros/') && !photos.includes(p.photo)) photos.push(p.photo);
     const key = photos.join('|');
     let entry = productEmbeddingCache.get(p.id);
     if (!entry || entry.key !== key) {
-      const vecs = [];
+      const feats = [];
       for (const src of photos) {
         try {
           const img = await loadImageForVision(src);
-          const t = model.infer(img, true);
-          vecs.push(await t.data());
-          t.dispose();
+          feats.push(await extractVisualFeatures(model, img));
         } catch {}
       }
-      entry = { key, vecs };
+      entry = { key, feats };
       productEmbeddingCache.set(p.id, entry);
     }
-    if (!entry.vecs.length) continue;
-    const sims = entry.vecs.map(v => cosineSim(queryVec, v)).sort((a, b) => b - a);
-    const maxSim = sims[0];
-    const topK = sims.slice(0, Math.min(3, sims.length));
+    if (!entry.feats.length) continue;
+    let bestSampleScore = 0;
+    const perPhotoMax = entry.feats.map(f => {
+      let m = 0;
+      for (const qf of queryFeatsList) {
+        const s = compareVisualFeatures(qf, f);
+        if (s > m) m = s;
+      }
+      if (m > bestSampleScore) bestSampleScore = m;
+      return m;
+    }).sort((a, b) => b - a);
+    const topK = perPhotoMax.slice(0, Math.min(3, perPhotoMax.length));
     const avgTop = topK.reduce((n, x) => n + x, 0) / topK.length;
-    const combined = 0.55 * maxSim + 0.45 * avgTop;
-    const threshold = entry.vecs.length >= 3 ? 0.62 : 0.70;
-    if (combined >= threshold && combined > bestScore) { bestScore = combined; best = p; }
+    const combined = 0.60 * bestSampleScore + 0.40 * avgTop;
+    ranked.push({ product: p, score: combined, samples: entry.feats.length });
   }
-  return best ? { product: best, similarity: bestScore } : null;
+  ranked.sort((a, b) => b.score - a.score);
+  const top = ranked[0];
+  if (!top) return null;
+  const threshold = top.samples >= 3 ? 0.54 : 0.64;
+  return top.score >= threshold ? { product: top.product, similarity: top.score } : null;
 }
+let visionStreakId = '', visionStreakCount = 0;
 async function identifyProductElement(sourceEl, autoMode=false) {
   const box=$('cameraPhotoMatches');
   if(!autoMode){
@@ -1226,38 +1332,61 @@ async function identifyProductElement(sourceEl, autoMode=false) {
     cameraMessage(localVisionModel ? 'Reconociendo objeto…' : 'Cargando reconocimiento visual gratuito (solo la primera vez)…');
   }
   const model = await getLocalVisionModel();
-  const qTensor = model.infer(sourceEl, true);
-  const qVec = await qTensor.data();
-  qTensor.dispose();
-  const photoHit = await matchBySavedPhotos(model, qVec);
-  const predictions = await model.classify(sourceEl, 5);
+  // Multi-scale crops: full square + tight 68% center square to handle distance/size variations
+  const sw = sourceEl.videoWidth || sourceEl.width, sh = sourceEl.videoHeight || sourceEl.height;
+  const fullFeat = await extractVisualFeatures(model, sourceEl);
+  const tightCanvas = document.createElement('canvas');
+  const tw = Math.round(Math.min(sw, sh) * 0.68);
+  tightCanvas.width = 160; tightCanvas.height = 160;
+  tightCanvas.getContext('2d').drawImage(sourceEl, Math.round((sw - tw) / 2), Math.round((sh - tw) / 2), tw, tw, 0, 0, 160, 160);
+  const tightFeat = await extractVisualFeatures(model, tightCanvas);
+
+  const photoHit = await matchBySavedPhotos(model, [fullFeat, tightFeat]);
+  const predictions = await model.classify(fullFeat.canvas, 5);
   if(!$('cameraDialog').open)return false;
   const { label, matches } = matchVisionPredictions(predictions);
-  const best = photoHit?.product || matches[0];
-  if(!best){
+
+  let chosen = photoHit?.product || null;
+  if (autoMode && chosen) {
+    if (photoHit.similarity < 0.68) {
+      if (visionStreakId === chosen.id) visionStreakCount++;
+      else { visionStreakId = chosen.id; visionStreakCount = 1; }
+      if (visionStreakCount < 2) {
+        cameraMessage('Confirmando: '+chosen.name+' ('+Math.round(photoHit.similarity*100)+'%)…');
+        return false;
+      }
+    }
+  } else if (!chosen) {
+    chosen = matches[0] || null;
+  }
+
+  if(!chosen){
+    visionStreakId = ''; visionStreakCount = 0;
     if(!autoMode) cameraMessage('Observo «'+(label||'objeto sin coincidencia')+'», pero no encontré un producto equivalente en tu catálogo.');
     else if(label) cameraMessage('Enfocando… veo «'+label+'» (acercá o centrá el producto)');
     return false;
   }
+  visionStreakId = ''; visionStreakCount = 0;
   navigator.vibrate?.(50);
   $('cameraDialog').close();
-  toast(photoHit ? 'Reconocido ('+Math.round(photoHit.similarity*100)+'%): '+best.name : 'Detectado ('+label+'): '+best.name);
-  if(isWeighted(best)){
-    openWeight(best,false,false);
+  toast(photoHit ? 'Reconocido ('+Math.round(photoHit.similarity*100)+'%): '+chosen.name : 'Detectado ('+label+'): '+chosen.name);
+  if(isWeighted(chosen)){
+    openWeight(chosen,false,false);
   }else if(saleModes.includes(mode)){
-    addProduct(best.id);
+    addProduct(chosen.id);
   }else{
-    addCustomerProduct(best.id);
+    addCustomerProduct(chosen.id);
   }
   return true;
 }
 $('cameraTrainSnapBtn')?.addEventListener('click',()=>{
   const video=$('cameraVideo');
   if(!video||video.readyState<2||!video.videoWidth){cameraMessage('Esperá a que la cámara esté lista.');return;}
-  addVisionSampleFromSource(video);
+  if(!addVisionSampleFromSource(video))return;
   navigator.vibrate?.(35);
-  if(editorVisionPhotos.length>=5){
-    cameraMessage('¡Listo! Ya capturaste 5 muestras. Podés cerrar o sumar hasta 8.');
+  if(editorVisionPhotos.length>=MAX_VISION_PHOTOS){
+    $('cameraDialog').close();
+    toast('¡5/5 fotos capturadas! Tocá Guardar producto.');
   }else{
     cameraMessage('Muestra '+editorVisionPhotos.length+'/5 guardada. Siguiente: '+visionHints[editorVisionPhotos.length]);
   }
@@ -1291,24 +1420,19 @@ $('cameraFromImageBtn')?.addEventListener('click',async()=>{
     return;
   }
   let busyVision=false;
+  visionStreakId=''; visionStreakCount=0;
   const scanFrame=async()=>{
     if(!$('cameraDialog').open||!cameraAutoVision||busyVision||video.readyState<2||!video.videoWidth)return;
     busyVision=true;
     try{
-      const vw=video.videoWidth, vh=video.videoHeight;
-      const cw=Math.round(vw*0.8), ch=Math.round(vh*0.8);
-      const sx=Math.round((vw-cw)/2), sy=Math.round((vh-ch)/2);
-      const w=Math.min(320,cw), h=Math.max(1,Math.round(ch*(w/cw)));
-      const canvas=document.createElement('canvas'); canvas.width=w; canvas.height=h;
-      canvas.getContext('2d').drawImage(video,sx,sy,cw,ch,0,0,w,h);
-      await identifyProductElement(canvas,true);
+      await identifyProductElement(video,true);
     }catch(err){
       if(cameraAutoVision) cameraMessage(err.message||'Error al analizar la imagen.');
     }
     finally{busyVision=false;}
   };
   scanFrame();
-  cameraAutoVisionTimer=setInterval(scanFrame,900);
+  cameraAutoVisionTimer=setInterval(scanFrame,650);
 });
 $('cameraPhotoFile')?.addEventListener('change',e=>{
   const file=e.target.files?.[0];
