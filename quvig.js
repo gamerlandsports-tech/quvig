@@ -938,10 +938,35 @@ function openEditorWithPrefill(prefill) {
   $('editorTitle').textContent='Cargar producto desde Kaggle';
   form.elements.price.focus();
 }
+let editorVisionPhotos = [];
+const visionHints = ['De frente','Otro ángulo / girado','Otro tamaño o unidad','Más cerca (textura)','Sobre balanza o mostrador'];
+function renderVisionThumbs() {
+  const box=$('visionThumbs'), badge=$('visionCountBadge'), snapBtn=$('cameraTrainSnapBtn');
+  const count=editorVisionPhotos.length;
+  if(badge) badge.textContent=count+' / 5 fotos'+(count>=5?' ✓':'');
+  if(snapBtn) snapBtn.textContent='📸 Capturar muestra ('+count+'/5)'+(count<5?' · '+visionHints[count]:' · Listo');
+  if(box) box.innerHTML=editorVisionPhotos.map((src,i)=>'<div class="vision-thumb"><img src="'+src+'" alt="Muestra '+(i+1)+'"><button type="button" data-remove-vision="'+i+'" aria-label="Quitar">✕</button></div>').join('');
+}
+function addVisionSampleFromSource(el) {
+  const size=160;
+  const minSide=Math.min(el.videoWidth||el.width, el.videoHeight||el.height);
+  const sx=Math.max(0,Math.round(((el.videoWidth||el.width)-minSide)/2));
+  const sy=Math.max(0,Math.round(((el.videoHeight||el.height)-minSide)/2));
+  const canvas=document.createElement('canvas'); canvas.width=size; canvas.height=size;
+  canvas.getContext('2d').drawImage(el,sx,sy,minSide,minSide,0,0,size,size);
+  const dataUrl=canvas.toDataURL('image/jpeg',0.76);
+  if(editorVisionPhotos.length>=8) editorVisionPhotos.shift();
+  editorVisionPhotos.push(dataUrl);
+  if(!$('productForm').elements.photo.value){
+    $('productForm').elements.photo.value=dataUrl;
+    $('productPhotoPreview').src=dataUrl;
+  }
+  renderVisionThumbs();
+}
 function editProduct(id, bulkName, type='granel') {
   const p=products.find(x=>x.id===id)||(bulkName?
-    {name:bulkName+(type==='granel'?' a granel':' envasado de fábrica'),brand:'',size:'',price:'',stock:'',category:type==='granel'?'A granel':'Almacén',barcode:'',presentationType:type,photo:''}:
-    {name:'',brand:'',size:'',price:'',stock:'',category:'Almacén',barcode:'',presentationType:'sin-clasificar',photo:''});
+    {name:bulkName+(type==='granel'?' a granel':' envasado de fábrica'),brand:'',size:'',price:'',stock:'',category:type==='granel'?'A granel':'Almacén',barcode:'',presentationType:type,photo:'',visionPhotos:[]}:
+    {name:'',brand:'',size:'',price:'',stock:'',category:'Almacén',barcode:'',presentationType:'sin-clasificar',photo:'',visionPhotos:[]});
   const form=$('productForm'); form.reset();
   const catSelect=form.elements.category;
   const cats=allCategories();
@@ -950,6 +975,8 @@ function editProduct(id, bulkName, type='granel') {
   for(const field of ['id','name','brand','size','price','offerPrice','stock','category','barcode','photo']) form.elements[field].value=p[field]??'';
   form.elements.presentationType.value=presentationOf(p);
   $('productPhotoPreview').src=p.photo||defaultPhotoFor(p);
+  editorVisionPhotos=Array.isArray(p.visionPhotos)?p.visionPhotos.slice():[];
+  renderVisionThumbs();
   $('editorTitle').textContent=id?'Editar producto':bulkName?'Nueva presentación':'Nuevo producto'; $('formError').textContent=''; $('editor').showModal();
 }
 $('productForm').elements.category.addEventListener('change',()=>{
@@ -999,9 +1026,22 @@ $('productPhotoClear')?.addEventListener('click',()=>{
   if($('productPhotoCamera')) $('productPhotoCamera').value='';
   $('productPhotoPreview').src=defaultPhotoFor({category:form.elements.category.value,name:form.elements.name.value});
 });
+$('visionThumbs')?.addEventListener('click',e=>{
+  const btn=e.target.closest('[data-remove-vision]'); if(!btn)return;
+  editorVisionPhotos.splice(Number(btn.dataset.removeVision),1);
+  renderVisionThumbs();
+});
+$('trainCameraBtn')?.addEventListener('click',()=>startCamera('train'));
+$('visionExtraFile')?.addEventListener('change',e=>{
+  const file=e.target.files?.[0]; e.target.value=''; if(!file)return;
+  const reader=new FileReader();
+  reader.onload=()=>{const img=new Image(); img.onload=()=>addVisionSampleFromSource(img); img.src=String(reader.result||'');};
+  reader.readAsDataURL(file);
+});
 $('productForm').addEventListener('submit',async e=>{
   e.preventDefault(); const form=e.currentTarget, body=Object.fromEntries(new FormData(form)); body.weighted=body.presentationType==='granel';
-  try {await api('products',body); await refresh(); $('editor').close(); renderAdmin(); toast('Producto guardado.');}
+  body.visionPhotos=editorVisionPhotos;
+  try {await api('products',body); productEmbeddingCache.clear(); await refresh(); $('editor').close(); renderAdmin(); toast('Producto guardado.');}
   catch(error){$('formError').textContent=error.message;}
 });
 $('cashierCreateForm')?.addEventListener('submit',async e=>{
@@ -1143,24 +1183,36 @@ function loadImageForVision(src) {
   });
 }
 async function matchBySavedPhotos(model, queryVec) {
-  const withRealPhoto = products.filter(p => p.photo && !p.photo.startsWith('/rubros/'));
-  let best = null, bestSim = 0;
-  for (const p of withRealPhoto) {
+  const candidates = products.filter(p => (Array.isArray(p.visionPhotos) && p.visionPhotos.length) || (p.photo && !p.photo.startsWith('/rubros/')));
+  let best = null, bestScore = 0;
+  for (const p of candidates) {
+    const photos = [...(Array.isArray(p.visionPhotos) ? p.visionPhotos : [])];
+    if (p.photo && !p.photo.startsWith('/rubros/') && !photos.includes(p.photo)) photos.push(p.photo);
+    const key = photos.join('|');
     let entry = productEmbeddingCache.get(p.id);
-    if (!entry || entry.photo !== p.photo) {
-      try {
-        const img = await loadImageForVision(p.photo);
-        const t = model.infer(img, true);
-        const vec = await t.data();
-        t.dispose();
-        entry = { photo: p.photo, vec };
-        productEmbeddingCache.set(p.id, entry);
-      } catch { continue; }
+    if (!entry || entry.key !== key) {
+      const vecs = [];
+      for (const src of photos) {
+        try {
+          const img = await loadImageForVision(src);
+          const t = model.infer(img, true);
+          vecs.push(await t.data());
+          t.dispose();
+        } catch {}
+      }
+      entry = { key, vecs };
+      productEmbeddingCache.set(p.id, entry);
     }
-    const sim = cosineSim(queryVec, entry.vec);
-    if (sim > bestSim) { bestSim = sim; best = p; }
+    if (!entry.vecs.length) continue;
+    const sims = entry.vecs.map(v => cosineSim(queryVec, v)).sort((a, b) => b - a);
+    const maxSim = sims[0];
+    const topK = sims.slice(0, Math.min(3, sims.length));
+    const avgTop = topK.reduce((n, x) => n + x, 0) / topK.length;
+    const combined = 0.55 * maxSim + 0.45 * avgTop;
+    const threshold = entry.vecs.length >= 3 ? 0.62 : 0.70;
+    if (combined >= threshold && combined > bestScore) { bestScore = combined; best = p; }
   }
-  return bestSim >= 0.72 ? { product: best, similarity: bestSim } : null;
+  return best ? { product: best, similarity: bestScore } : null;
 }
 async function identifyProductElement(sourceEl) {
   const box=$('cameraPhotoMatches');
@@ -1182,7 +1234,7 @@ async function identifyProductElement(sourceEl) {
   }
   navigator.vibrate?.(50);
   $('cameraDialog').close();
-  toast(photoHit ? 'Reconocido por foto guardada: '+best.name : 'Detectado ('+label+'): '+best.name);
+  toast(photoHit ? 'Reconocido ('+Math.round(photoHit.similarity*100)+'%): '+best.name : 'Detectado ('+label+'): '+best.name);
   if(isWeighted(best)){
     openWeight(best,false,false);
   }else if(saleModes.includes(mode)){
@@ -1192,6 +1244,17 @@ async function identifyProductElement(sourceEl) {
   }
   return true;
 }
+$('cameraTrainSnapBtn')?.addEventListener('click',()=>{
+  const video=$('cameraVideo');
+  if(!video||video.readyState<2||!video.videoWidth){cameraMessage('Esperá a que la cámara esté lista.');return;}
+  addVisionSampleFromSource(video);
+  navigator.vibrate?.(35);
+  if(editorVisionPhotos.length>=5){
+    cameraMessage('¡Listo! Ya capturaste 5 muestras. Podés cerrar o sumar hasta 8.');
+  }else{
+    cameraMessage('Muestra '+editorVisionPhotos.length+'/5 guardada. Siguiente: '+visionHints[editorVisionPhotos.length]);
+  }
+});
 $('cameraFromImageBtn')?.addEventListener('click',async()=>{
   const video=$('cameraVideo'), btn=$('cameraFromImageBtn');
   if(!video||video.readyState<2||!video.videoWidth){
@@ -1200,9 +1263,12 @@ $('cameraFromImageBtn')?.addEventListener('click',async()=>{
   }
   btn.disabled=true;
   try{
-    const w=Math.min(320,video.videoWidth), h=Math.max(1,Math.round(video.videoHeight*(w/video.videoWidth)));
+    const vw=video.videoWidth, vh=video.videoHeight;
+    const cw=Math.round(vw*0.65), ch=Math.round(vh*0.65);
+    const sx=Math.round((vw-cw)/2), sy=Math.round((vh-ch)/2);
+    const w=Math.min(320,cw), h=Math.max(1,Math.round(ch*(w/cw)));
     const canvas=document.createElement('canvas'); canvas.width=w; canvas.height=h;
-    canvas.getContext('2d').drawImage(video,0,0,w,h);
+    canvas.getContext('2d').drawImage(video,sx,sy,cw,ch,0,0,w,h);
     await identifyProductElement(canvas);
   }catch(err){
     cameraMessage(err.message||'No se pudo reconocer la imagen.');
@@ -1297,8 +1363,9 @@ async function startCamera(target) {
   $('cameraPreview').hidden=true;
   if($('cameraPhotoMatches')){$('cameraPhotoMatches').hidden=true;$('cameraPhotoMatches').innerHTML='';}
   if($('cameraFallbackBar')) $('cameraFallbackBar').hidden=true;
-  if($('cameraFromImageBtn')) $('cameraFromImageBtn').hidden=(target==='editor');
-  cameraMessage(target==='editor'?'Apuntá la cámara al código de barras o QR.':'Apuntá al código de barras o tocá «Desde imagen».');
+  if($('cameraFromImageBtn')) $('cameraFromImageBtn').hidden=(target==='editor'||target==='train');
+  if($('cameraTrainSnapBtn')){$('cameraTrainSnapBtn').hidden=(target!=='train');renderVisionThumbs();}
+  cameraMessage(target==='train'?'Enfocá el producto y tocá Capturar muestra ('+editorVisionPhotos.length+'/5).':target==='editor'?'Apuntá la cámara al código de barras o QR.':'Apuntá al código de barras o tocá «Desde imagen».');
   if(!$('cameraDialog').open) $('cameraDialog').showModal();
   try {
     if(!window.isSecureContext||!navigator.mediaDevices?.getUserMedia) {

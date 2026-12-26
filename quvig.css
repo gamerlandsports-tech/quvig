@@ -372,6 +372,13 @@ html[data-zoom="3x"] .customer-carousel>.customer-product{flex:0 0 85%}
 .camera-photo-match button{padding:6px 10px;font-size:12px}
 .camera-file-btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:10px 14px;border:1.5px solid #8daaa3;border-radius:10px;background:#fff;color:var(--ink);font-size:13px;font-weight:700;cursor:pointer;flex:1}
 .camera-file-btn:hover{background:#e7f2ef;border-color:var(--teal)}
+.vision-train-box{display:grid;gap:8px;padding:12px;border:1.5px solid #b5d2ca;border-radius:12px;background:#f3f9f7}
+.vision-train-head{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:13px}
+.vision-train-head span{padding:2px 8px;border-radius:999px;background:var(--dark);color:var(--lime);font-size:11px;font-weight:800}
+.vision-thumbs{display:flex;flex-wrap:wrap;gap:6px}
+.vision-thumb{position:relative;width:54px;height:54px;border-radius:8px;overflow:hidden;border:1px solid var(--line);background:#fff}
+.vision-thumb img{width:100%;height:100%;object-fit:cover}
+.vision-thumb button{position:absolute;top:2px;right:2px;width:18px;height:18px;padding:0;border-radius:50%;background:#142c32cc;color:#fff;border:0;font-size:11px;line-height:1}
 .kaggle-box{margin:12px 0;padding:12px;border:1.5px solid #b5d2ca;border-radius:12px;background:#f3f9f7}
 .kaggle-results{display:grid;gap:6px;max-height:260px;overflow-y:auto}
 @media print{

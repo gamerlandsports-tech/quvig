@@ -251,9 +251,10 @@ function productFields(body) {
   const presentationType=presentationTypes.includes(body.presentationType)?body.presentationType:(body.weighted?'granel':'sin-clasificar');
   const rawPhoto=typeof body.photo==='string'?body.photo.trim():'';
   const photo=rawPhoto&&(/^(\/fotos\/|\/rubros\/|data:image\/(png|jpeg|webp);base64,)/.test(rawPhoto))&&rawPhoto.length<=700000?rawPhoto:'';
+  const visionPhotos=Array.isArray(body.visionPhotos)?body.visionPhotos.filter(v=>typeof v==='string'&&/^data:image\/(png|jpeg|webp);base64,/.test(v)&&v.length<=150000).slice(0,8):[];
   return { name: name.slice(0, 120), brand: String(body.brand || '').trim().slice(0, 80),
     size: String(body.size || '').trim().slice(0, 40), category: String(body.category || 'Otros').trim().slice(0, 60),
-    price: Math.round(price * 100) / 100, offerPrice:offerPrice===null?null:Math.round(offerPrice*100)/100, stock, barcode: String(body.barcode || '').trim().slice(0, 100), presentationType, weighted: presentationType==='granel', photo };
+    price: Math.round(price * 100) / 100, offerPrice:offerPrice===null?null:Math.round(offerPrice*100)/100, stock, barcode: String(body.barcode || '').trim().slice(0, 100), presentationType, weighted: presentationType==='granel', photo, visionPhotos };
 }
 async function bodyOf(req) {
   let body = '';
