@@ -43,6 +43,7 @@
  </form></dialog>
  <dialog id="cameraDialog"><div class="heading"><h2>Scanner</h2><div class="camera-actions"><select id="cameraSelect" hidden aria-label="Elegir cámara"></select><button id="cameraTorch" type="button" hidden aria-pressed="false">Linterna</button><button type="button" data-close="cameraDialog">Cerrar</button></div></div>
   <div class="scan-view"><video id="cameraVideo" autoplay playsinline muted></video><div class="scan-guide" aria-hidden="true"></div></div>
+  <div class="toolbar"><button id="cameraFromImageBtn" type="button" class="primary wide">Desde imagen</button></div>
   <p id="cameraStatus" class="muted" role="status" hidden></p>
   <div id="cameraFallbackBar" class="toolbar" hidden><label class="camera-file-btn">📸 Usar cámara del teléfono<input id="cameraPhotoFile" type="file" accept="image/*" capture="environment" hidden></label></div>
   <div id="cameraPhotoMatches" class="camera-photo-matches" hidden></div>
