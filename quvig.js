@@ -979,45 +979,69 @@ $('cameraSelect')?.addEventListener('change', e => {
   if ($('cameraDialog').open) startCamera(cameraTarget);
 });
 $('cameraDialog').addEventListener('close',stopCamera);
-$('cameraIdentifyBtn')?.addEventListener('click',async()=>{
-  const video=$('cameraVideo'), btn=$('cameraIdentifyBtn'), box=$('cameraPhotoMatches');
-  if(!video||video.readyState<2||!video.videoWidth){cameraMessage('Esperá a que la cámara esté lista.');return;}
-  btn.disabled=true;
+async function identifyProductImage(imageDataUrl) {
+  const box=$('cameraPhotoMatches');
   $('cameraPreview').hidden=true;
   if(box){box.hidden=true;box.innerHTML='';}
   cameraMessage('Analizando foto del producto…');
+  const res=await api('recognize-photo',{image:imageDataUrl});
+  const list=res.matches||[];
+  if(!list.length){
+    const label=res.detected?.productName||'el producto';
+    cameraMessage('Vi «'+label+'», pero no encontré coincidencia exacta en tu catálogo.');
+    return;
+  }
+  if(list.length===1){
+    const p=list[0];
+    if(saleModes.includes(mode)&&isWeighted(p)){
+      $('cameraDialog').close();
+      openWeight(p,false,false);
+      return;
+    }
+    previewCameraProduct(p);
+    return;
+  }
+  cameraMessage('Elegí el producto detectado'+(res.detected?.productName?' ('+res.detected.productName+')':'')+':');
+  if(box){
+    box.hidden=false;
+    box.innerHTML=list.map(p=>'<div class="camera-photo-match"><img src="'+escapeHtml(p.photo||defaultPhotoFor(p))+'" alt=""><div><b>'+escapeHtml(p.name)+'</b><small>'+(p.brand?escapeHtml(p.brand)+' · ':'')+money(priceOf(p))+(isWeighted(p)?'/kg':'')+'</small></div><button type="button" class="primary" data-photo-pick="'+escapeHtml(p.id)+'">'+(saleModes.includes(mode)&&isWeighted(p)?'Pesar (g)':'Elegir')+'</button></div>').join('');
+  }
+}
+$('cameraIdentifyBtn')?.addEventListener('click',async()=>{
+  const video=$('cameraVideo'), btn=$('cameraIdentifyBtn');
+  if(!video||video.readyState<2||!video.videoWidth){
+    $('cameraPhotoFile')?.click();
+    return;
+  }
+  btn.disabled=true;
   try{
     const w=Math.min(640,video.videoWidth), h=Math.max(1,Math.round(video.videoHeight*(w/video.videoWidth)));
     const canvas=document.createElement('canvas'); canvas.width=w; canvas.height=h;
     canvas.getContext('2d').drawImage(video,0,0,w,h);
-    const image=canvas.toDataURL('image/jpeg',0.82);
-    const res=await api('recognize-photo',{image});
-    const list=res.matches||[];
-    if(!list.length){
-      const label=res.detected?.productName||'el producto';
-      cameraMessage('Vi «'+label+'», pero no encontré coincidencia exacta en tu catálogo.');
-      return;
-    }
-    if(list.length===1){
-      const p=list[0];
-      if(saleModes.includes(mode)&&isWeighted(p)){
-        $('cameraDialog').close();
-        openWeight(p,false,false);
-        return;
-      }
-      previewCameraProduct(p);
-      return;
-    }
-    cameraMessage('Elegí el producto detectado'+(res.detected?.productName?' ('+res.detected.productName+')':'')+':');
-    if(box){
-      box.hidden=false;
-      box.innerHTML=list.map(p=>'<div class="camera-photo-match"><img src="'+escapeHtml(p.photo||defaultPhotoFor(p))+'" alt=""><div><b>'+escapeHtml(p.name)+'</b><small>'+(p.brand?escapeHtml(p.brand)+' · ':'')+money(priceOf(p))+(isWeighted(p)?'/kg':'')+'</small></div><button type="button" class="primary" data-photo-pick="'+escapeHtml(p.id)+'">'+(saleModes.includes(mode)&&isWeighted(p)?'Pesar (g)':'Elegir')+'</button></div>').join('');
-    }
+    await identifyProductImage(canvas.toDataURL('image/jpeg',0.82));
   }catch(err){
     cameraMessage(err.message||'No se pudo identificar la foto.');
   }finally{
     btn.disabled=false;
   }
+});
+$('cameraPhotoFile')?.addEventListener('change',e=>{
+  const file=e.target.files?.[0];
+  e.target.value='';
+  if(!file)return;
+  const reader=new FileReader();
+  reader.onload=()=>{
+    const img=new Image();
+    img.onload=async()=>{
+      const w=Math.min(640,img.width), h=Math.max(1,Math.round(img.height*(w/img.width)));
+      const canvas=document.createElement('canvas'); canvas.width=w; canvas.height=h;
+      canvas.getContext('2d').drawImage(img,0,0,w,h);
+      try{await identifyProductImage(canvas.toDataURL('image/jpeg',0.82));}
+      catch(err){cameraMessage(err.message||'No se pudo identificar la foto.');}
+    };
+    img.src=String(reader.result||'');
+  };
+  reader.readAsDataURL(file);
 });
 $('cameraAdd').addEventListener('click',()=>{
   const id=cameraProductId;
@@ -1060,15 +1084,17 @@ async function populateCameraList() {
 }
 async function openCameraStream() {
   const videoConstraint=cameraDeviceId
-    ? {deviceId:{exact:cameraDeviceId},width:{ideal:1280,min:640},height:{ideal:720,min:480}}
-    : {facingMode:{ideal:'environment'},width:{ideal:1280,min:640},height:{ideal:720,min:480}};
+    ? {deviceId:{exact:cameraDeviceId},width:{ideal:1280},height:{ideal:720}}
+    : {facingMode:{ideal:'environment'},width:{ideal:1280},height:{ideal:720}};
   try{
-    return await navigator.mediaDevices.getUserMedia({video:videoConstraint});
+    return await navigator.mediaDevices.getUserMedia({video:videoConstraint,audio:false});
   }catch(err){
-    if(err.name==='OverconstrainedError'||err.name==='NotFoundError'){
-      return await navigator.mediaDevices.getUserMedia({video:true});
+    if(err.name==='NotAllowedError'||err.name==='PermissionDeniedError') throw err;
+    try{
+      return await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'},audio:false});
+    }catch{
+      return await navigator.mediaDevices.getUserMedia({video:true,audio:false});
     }
-    throw err;
   }
 }
 async function startCamera(target) {
@@ -1087,7 +1113,9 @@ async function startCamera(target) {
     cameraStream=await openCameraStream();
     if(!$('cameraDialog').open){stopCamera();return;}
     const video=$('cameraVideo');
-    video.srcObject=cameraStream; await video.play();
+    video.muted=true; video.playsInline=true; video.setAttribute('playsinline',''); video.setAttribute('muted','');
+    video.srcObject=cameraStream;
+    try{await video.play();}catch{}
     await populateCameraList();
 
     const track=cameraTrack();
