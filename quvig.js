@@ -28,7 +28,7 @@ const customerOrderByMode={venta:'',caja:'',vendedor:''};
 const operators = { venta:'Dueño', caja:'Cajero 1', vendedor:(new URLSearchParams(location.search).get('vendedor')||'Vendedor').slice(0,70) };
 let weightProductId = null, resumeScannerAfterWeight = false, editingWeight = false;
 let payment = 'Efectivo', busy = false, toastTimer, cameraStream, cameraReader, cameraTarget = 'sale';
-let cameraNativeTimer = null, cameraCanvasTimer = null, cameraTorchOn = false, cameraDeviceId = '', adminCategory = '';
+let cameraNativeTimer = null, cameraCanvasTimer = null, cameraAutoVisionTimer = null, cameraAutoVision = false, cameraTorchOn = false, cameraDeviceId = '', adminCategory = '';
 let cashierSession = null;
 try{cashierSession=JSON.parse(localStorage.getItem('quvig-cashier-session')||'null');}catch{}
 let cameraProductId = null;
@@ -1074,6 +1074,9 @@ async function setTorch(enabled) {
 function stopCamera() {
   clearInterval(cameraNativeTimer); cameraNativeTimer = null;
   clearInterval(cameraCanvasTimer); cameraCanvasTimer = null;
+  clearInterval(cameraAutoVisionTimer); cameraAutoVisionTimer = null;
+  cameraAutoVision = false;
+  if($('cameraFromImageBtn')){$('cameraFromImageBtn').textContent='Desde imagen';$('cameraFromImageBtn').setAttribute('aria-pressed','false');}
   if (cameraTorchOn) { cameraTrack()?.applyConstraints({ advanced: [{ torch: false }] }).catch(()=>{}); }
   cameraTorchOn = false; updateTorchButton(false);
   cameraReader?.stopContinuousDecode(); cameraReader?.reset(); cameraReader=null;
@@ -1214,11 +1217,13 @@ async function matchBySavedPhotos(model, queryVec) {
   }
   return best ? { product: best, similarity: bestScore } : null;
 }
-async function identifyProductElement(sourceEl) {
+async function identifyProductElement(sourceEl, autoMode=false) {
   const box=$('cameraPhotoMatches');
-  $('cameraPreview').hidden=true;
-  if(box){box.hidden=true;box.innerHTML='';}
-  cameraMessage(localVisionModel ? 'Reconociendo objeto…' : 'Cargando reconocimiento visual gratuito (solo la primera vez)…');
+  if(!autoMode){
+    $('cameraPreview').hidden=true;
+    if(box){box.hidden=true;box.innerHTML='';}
+    cameraMessage(localVisionModel ? 'Reconociendo objeto…' : 'Cargando reconocimiento visual gratuito (solo la primera vez)…');
+  }
   const model = await getLocalVisionModel();
   const qTensor = model.infer(sourceEl, true);
   const qVec = await qTensor.data();
@@ -1229,7 +1234,7 @@ async function identifyProductElement(sourceEl) {
   const { label, matches } = matchVisionPredictions(predictions);
   const best = photoHit?.product || matches[0];
   if(!best){
-    cameraMessage('Observo «'+(label||'objeto sin coincidencia')+'», pero no encontré un producto equivalente en tu catálogo.');
+    if(!autoMode) cameraMessage('Observo «'+(label||'objeto sin coincidencia')+'», pero no encontré un producto equivalente en tu catálogo.');
     return false;
   }
   navigator.vibrate?.(50);
@@ -1261,20 +1266,34 @@ $('cameraFromImageBtn')?.addEventListener('click',async()=>{
     $('cameraPhotoFile')?.click();
     return;
   }
-  btn.disabled=true;
-  try{
-    const vw=video.videoWidth, vh=video.videoHeight;
-    const cw=Math.round(vw*0.65), ch=Math.round(vh*0.65);
-    const sx=Math.round((vw-cw)/2), sy=Math.round((vh-ch)/2);
-    const w=Math.min(320,cw), h=Math.max(1,Math.round(ch*(w/cw)));
-    const canvas=document.createElement('canvas'); canvas.width=w; canvas.height=h;
-    canvas.getContext('2d').drawImage(video,sx,sy,cw,ch,0,0,w,h);
-    await identifyProductElement(canvas);
-  }catch(err){
-    cameraMessage(err.message||'No se pudo reconocer la imagen.');
-  }finally{
-    btn.disabled=false;
+  cameraAutoVision = !cameraAutoVision;
+  clearInterval(cameraAutoVisionTimer); cameraAutoVisionTimer = null;
+  if(!cameraAutoVision){
+    btn.textContent='Desde imagen';
+    btn.setAttribute('aria-pressed','false');
+    cameraMessage('Modo código de barras activo.');
+    return;
   }
+  btn.textContent='Reconociendo en vivo… (tocar para volver)';
+  btn.setAttribute('aria-pressed','true');
+  cameraMessage(localVisionModel?'Apuntá al producto: reconociendo automáticamente…':'Cargando reconocimiento visual gratuito…');
+  let busyVision=false;
+  const scanFrame=async()=>{
+    if(!$('cameraDialog').open||!cameraAutoVision||busyVision||video.readyState<2||!video.videoWidth)return;
+    busyVision=true;
+    try{
+      const vw=video.videoWidth, vh=video.videoHeight;
+      const cw=Math.round(vw*0.65), ch=Math.round(vh*0.65);
+      const sx=Math.round((vw-cw)/2), sy=Math.round((vh-ch)/2);
+      const w=Math.min(320,cw), h=Math.max(1,Math.round(ch*(w/cw)));
+      const canvas=document.createElement('canvas'); canvas.width=w; canvas.height=h;
+      canvas.getContext('2d').drawImage(video,sx,sy,cw,ch,0,0,w,h);
+      await identifyProductElement(canvas,true);
+    }catch{}
+    finally{busyVision=false;}
+  };
+  scanFrame();
+  cameraAutoVisionTimer=setInterval(scanFrame,900);
 });
 $('cameraPhotoFile')?.addEventListener('change',e=>{
   const file=e.target.files?.[0];
@@ -1362,13 +1381,18 @@ async function startCamera(target) {
   cameraTarget=target; cameraProductId=null; cameraTorchOn=false; updateTorchButton(false);
   $('cameraPreview').hidden=true;
   if($('cameraPhotoMatches')){$('cameraPhotoMatches').hidden=true;$('cameraPhotoMatches').innerHTML='';}
+  const titleEl=document.querySelector('#cameraDialog .heading h2');
+  const guideEl=document.querySelector('#cameraDialog .scan-guide');
+  if(titleEl) titleEl.textContent=(target==='train')?'Capturar 5 fotos':'Scanner';
+  if(guideEl) guideEl.hidden=(target==='train');
   if($('cameraFallbackBar')) $('cameraFallbackBar').hidden=true;
-  if($('cameraFromImageBtn')) $('cameraFromImageBtn').hidden=(target==='editor'||target==='train');
+  if($('cameraFromImageBtn')){$('cameraFromImageBtn').hidden=(target==='editor'||target==='train');$('cameraFromImageBtn').textContent='Desde imagen';$('cameraFromImageBtn').setAttribute('aria-pressed','false');}
   if($('cameraTrainSnapBtn')){$('cameraTrainSnapBtn').hidden=(target!=='train');renderVisionThumbs();}
-  cameraMessage(target==='train'?'Enfocá el producto y tocá Capturar muestra ('+editorVisionPhotos.length+'/5).':target==='editor'?'Apuntá la cámara al código de barras o QR.':'Apuntá al código de barras o tocá «Desde imagen».');
+  cameraMessage(target==='train'?'Enfocá el producto y sacá hasta 5 fotos ('+editorVisionPhotos.length+'/5).':target==='editor'?'Apuntá la cámara al código de barras o QR.':'Apuntá al código de barras o tocá «Desde imagen».');
   if(!$('cameraDialog').open) $('cameraDialog').showModal();
   try {
     if(!window.isSecureContext||!navigator.mediaDevices?.getUserMedia) {
+      if(target==='train'){$('cameraDialog').close();$('visionExtraFile')?.click();return;}
       cameraMessage('La cámara en vivo no está disponible aquí. Usá la cámara del teléfono:');
       if($('cameraFallbackBar')) $('cameraFallbackBar').hidden=false;
       return;
@@ -1411,6 +1435,7 @@ async function startCamera(target) {
       previewCameraProduct(null);
     };
 
+    if(target==='train') return;
     const wantedFormats=['ean_13','ean_8','upc_a','upc_e','code_128','code_39','itf','qr_code'];
     if('BarcodeDetector' in window){
       try{
@@ -1451,6 +1476,7 @@ async function startCamera(target) {
     },220);
   } catch(e){
     stopCamera();
+    if(target==='train'){$('cameraDialog').close();$('visionExtraFile')?.click();return;}
     const messages={
       NotAllowedError:'Permití el acceso a la cámara o usá el botón de abajo.',
       NotFoundError:'No se encontró cámara en vivo. Usá la cámara del teléfono:',
