@@ -1076,6 +1076,7 @@ function stopCamera() {
   clearInterval(cameraCanvasTimer); cameraCanvasTimer = null;
   clearInterval(cameraAutoVisionTimer); cameraAutoVisionTimer = null;
   cameraAutoVision = false;
+  document.querySelector('#cameraDialog .scan-view')?.classList.remove('is-vision');
   if($('cameraFromImageBtn')){$('cameraFromImageBtn').textContent='Desde imagen';$('cameraFromImageBtn').setAttribute('aria-pressed','false');}
   if (cameraTorchOn) { cameraTrack()?.applyConstraints({ advanced: [{ torch: false }] }).catch(()=>{}); }
   cameraTorchOn = false; updateTorchButton(false);
@@ -1235,6 +1236,7 @@ async function identifyProductElement(sourceEl, autoMode=false) {
   const best = photoHit?.product || matches[0];
   if(!best){
     if(!autoMode) cameraMessage('Observo «'+(label||'objeto sin coincidencia')+'», pero no encontré un producto equivalente en tu catálogo.');
+    else if(label) cameraMessage('Enfocando… veo «'+label+'» (acercá o centrá el producto)');
     return false;
   }
   navigator.vibrate?.(50);
@@ -1261,13 +1263,14 @@ $('cameraTrainSnapBtn')?.addEventListener('click',()=>{
   }
 });
 $('cameraFromImageBtn')?.addEventListener('click',async()=>{
-  const video=$('cameraVideo'), btn=$('cameraFromImageBtn');
+  const video=$('cameraVideo'), btn=$('cameraFromImageBtn'), scanView=document.querySelector('#cameraDialog .scan-view');
   if(!video||video.readyState<2||!video.videoWidth){
-    $('cameraPhotoFile')?.click();
+    cameraMessage('Activando cámara en vivo…');
     return;
   }
   cameraAutoVision = !cameraAutoVision;
   clearInterval(cameraAutoVisionTimer); cameraAutoVisionTimer = null;
+  scanView?.classList.toggle('is-vision', cameraAutoVision);
   if(!cameraAutoVision){
     btn.textContent='Desde imagen';
     btn.setAttribute('aria-pressed','false');
@@ -1276,20 +1279,32 @@ $('cameraFromImageBtn')?.addEventListener('click',async()=>{
   }
   btn.textContent='Reconociendo en vivo… (tocar para volver)';
   btn.setAttribute('aria-pressed','true');
-  cameraMessage(localVisionModel?'Apuntá al producto: reconociendo automáticamente…':'Cargando reconocimiento visual gratuito…');
+  cameraMessage(localVisionModel?'Apuntá al objeto: reconociendo automáticamente…':'Cargando reconocimiento visual gratuito (solo esta vez)…');
+  try{
+    await getLocalVisionModel();
+  }catch(err){
+    cameraAutoVision=false;
+    scanView?.classList.remove('is-vision');
+    btn.textContent='Desde imagen';
+    btn.setAttribute('aria-pressed','false');
+    cameraMessage(err.message||'No se pudo cargar el reconocimiento visual.');
+    return;
+  }
   let busyVision=false;
   const scanFrame=async()=>{
     if(!$('cameraDialog').open||!cameraAutoVision||busyVision||video.readyState<2||!video.videoWidth)return;
     busyVision=true;
     try{
       const vw=video.videoWidth, vh=video.videoHeight;
-      const cw=Math.round(vw*0.65), ch=Math.round(vh*0.65);
+      const cw=Math.round(vw*0.8), ch=Math.round(vh*0.8);
       const sx=Math.round((vw-cw)/2), sy=Math.round((vh-ch)/2);
       const w=Math.min(320,cw), h=Math.max(1,Math.round(ch*(w/cw)));
       const canvas=document.createElement('canvas'); canvas.width=w; canvas.height=h;
       canvas.getContext('2d').drawImage(video,sx,sy,cw,ch,0,0,w,h);
       await identifyProductElement(canvas,true);
-    }catch{}
+    }catch(err){
+      if(cameraAutoVision) cameraMessage(err.message||'Error al analizar la imagen.');
+    }
     finally{busyVision=false;}
   };
   scanFrame();
@@ -1382,10 +1397,9 @@ async function startCamera(target) {
   $('cameraPreview').hidden=true;
   if($('cameraPhotoMatches')){$('cameraPhotoMatches').hidden=true;$('cameraPhotoMatches').innerHTML='';}
   const titleEl=document.querySelector('#cameraDialog .heading h2');
-  const guideEl=document.querySelector('#cameraDialog .scan-guide');
+  const scanView=document.querySelector('#cameraDialog .scan-view');
   if(titleEl) titleEl.textContent=(target==='train')?'Capturar 5 fotos':'Scanner';
-  if(guideEl) guideEl.hidden=(target==='train');
-  if($('cameraFallbackBar')) $('cameraFallbackBar').hidden=true;
+  scanView?.classList.toggle('is-vision', target==='train');
   if($('cameraFromImageBtn')){$('cameraFromImageBtn').hidden=(target==='editor'||target==='train');$('cameraFromImageBtn').textContent='Desde imagen';$('cameraFromImageBtn').setAttribute('aria-pressed','false');}
   if($('cameraTrainSnapBtn')){$('cameraTrainSnapBtn').hidden=(target!=='train');renderVisionThumbs();}
   cameraMessage(target==='train'?'Enfocá el producto y sacá hasta 5 fotos ('+editorVisionPhotos.length+'/5).':target==='editor'?'Apuntá la cámara al código de barras o QR.':'Apuntá al código de barras o tocá «Desde imagen».');
