@@ -8,6 +8,7 @@ const root = __dirname;
 const isVercel = Boolean(process.env.VERCEL);
 const supabaseUrl = (process.env.SUPABASE_URL || '').trim();
 const supabaseAnonKey = (process.env.SUPABASE_ANON_KEY || '').trim();
+const geminiApiKey = (process.env.GEMINI_API_KEY || '').trim();
 const hasSupabase = Boolean(supabaseUrl && supabaseAnonKey);
 const hasBlob = !hasSupabase && Boolean(process.env.BLOB_READ_WRITE_TOKEN);
 const blobApi = hasBlob ? require('@vercel/blob') : null;
@@ -312,6 +313,50 @@ const handleRequest=async (req, res) => {
       return send(res,200,data.shifts.filter(s=>s.cashierId&&s.startedAt.slice(0,10)===date).map(s=>({cashierId:s.cashierId,name:s.operator,username:s.cashierUsername,startedAt:s.startedAt,endedAt:s.endedAt||null,registerName:s.registerName,shiftId:s.id})).sort((a,b)=>a.startedAt.localeCompare(b.startedAt)));
     }
     if (route === '/api/products' && req.method === 'GET') return send(res, 200, (await read()).products);
+    if (route === '/api/recognize-photo' && req.method === 'POST') {
+      if (!geminiApiKey) return send(res, 503, { error: 'Falta configurar GEMINI_API_KEY en Vercel para identificar productos por foto.' });
+      const body = await bodyOf(req);
+      const rawImg = String(body.image || '').trim();
+      const match = rawImg.match(/^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/);
+      if (!match) throw Error('Imagen inválida para analizar.');
+      const [, mimeType, base64Data] = match;
+      const prompt = 'Identificá el producto de almacén, verdulería, bebidas, lácteos, limpieza o kiosco que aparece en la foto. Respondé ÚNICAMENTE con JSON válido sin markdown: {"productName":"nombre genérico corto en español argentino (ej: papa, banana, yogur, yerba mate, gaseosa cola)","brand":"marca visible o vacío","category":"rubro probable","keywords":["palabra1","palabra2","palabra3"]}';
+      const gRes = await fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=' + encodeURIComponent(geminiApiKey), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          contents: [{ parts: [{ text: prompt }, { inlineData: { mimeType, data: base64Data } }] }],
+          generationConfig: { temperature: 0.1, responseMimeType: 'application/json' }
+        })
+      });
+      if (!gRes.ok) {
+        const errText = await gRes.text().catch(() => '');
+        return send(res, gRes.status === 429 ? 429 : 502, { error: gRes.status === 429 ? 'Se alcanzó el límite temporal gratuito de Gemini. Probá en unos segundos.' : 'No se pudo analizar la foto (' + gRes.status + '). ' + errText.slice(0, 120) });
+      }
+      const gJson = await gRes.json();
+      const rawText = gJson?.candidates?.[0]?.content?.parts?.[0]?.text || '{}';
+      let detected = {};
+      try { detected = JSON.parse(rawText); } catch {}
+      const normText = s => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
+      const searchTerms = [
+        ...normText(detected.productName).split(/\s+/),
+        ...normText(detected.brand).split(/\s+/),
+        ...(Array.isArray(detected.keywords) ? detected.keywords.flatMap(k => normText(k).split(/\s+/)) : [])
+      ].filter(w => w.length >= 3);
+      const data = await read();
+      const scored = data.products.map(p => {
+        const hay = normText([p.name, p.brand, p.size, p.category].join(' '));
+        const nameN = normText(p.name), brandN = normText(p.brand);
+        let score = 0;
+        for (const term of new Set(searchTerms)) {
+          if (nameN.includes(term)) score += 10;
+          else if (brandN && brandN.includes(term)) score += 8;
+          else if (hay.includes(term)) score += 4;
+        }
+        return { p, score };
+      }).filter(x => x.score > 0).sort((a, b) => b.score - a.score).slice(0, 6);
+      return send(res, 200, { detected, matches: scored.map(x => x.p) });
+    }
     if (route === '/api/credit' && req.method === 'GET') return send(res, 200, enrichCredit(await read()));
     if (route === '/api/credit/customers' && req.method === 'POST') {
       const body=await bodyOf(req), data=await read();

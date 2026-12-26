@@ -364,6 +364,12 @@ html[data-zoom="3x"] .customer-carousel>.customer-product{flex:0 0 85%}
 .public-sugg-row small{font-size:12px;color:#273f46;font-weight:650}
 .public-sugg-row button{padding:6px 10px;font-size:12px}
 .public-sugg-empty{padding:10px 12px;font-size:13px;color:var(--muted)}
+.camera-photo-matches{display:grid;gap:6px;margin-top:10px;max-height:200px;overflow-y:auto}
+.camera-photo-match{display:grid;grid-template-columns:36px minmax(0,1fr) auto;align-items:center;gap:8px;padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:#f8fbfa}
+.camera-photo-match img{width:36px;height:36px;object-fit:contain;border-radius:6px;background:#eaf2ef}
+.camera-photo-match b{display:block;font-size:13px;color:var(--dark)}
+.camera-photo-match small{font-size:12px;color:var(--muted)}
+.camera-photo-match button{padding:6px 10px;font-size:12px}
 @media print{
  body>*:not(#creditQrDialog){display:none!important}
  #creditQrDialog{border:0;box-shadow:none;width:100%;max-width:none}
