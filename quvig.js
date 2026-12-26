@@ -341,11 +341,35 @@ function renderAdmin() {
     const load=async()=>{try{attendance=await api('cashiers/attendance?date='+encodeURIComponent($('attendanceDate').value));$('attendanceTable').innerHTML=attendance.length?'<div class="table-wrap"><table><thead><tr><th>Cajero</th><th>Usuario</th><th>Caja</th><th>Entrada</th><th>Salida</th><th>Duración</th><th>Estado</th></tr></thead><tbody>'+attendance.map(a=>{const start=new Date(a.startedAt),end=a.endedAt?new Date(a.endedAt):null,minutes=end?Math.max(0,Math.round((end-start)/60000)):null,cashierObj=cashiers.find(c=>c.id===a.cashierId),exp=cashierObj?.expectedStartTime||'09:00',lateMin=lateMinutesFor(a.startedAt,exp);return '<tr class="'+(lateMin>0?'row-late':'')+'"><td><button type="button" class="cashier-link" data-cashier-report="'+escapeHtml(a.cashierId)+'">'+escapeHtml(a.name)+'</button></td><td>'+escapeHtml(a.username)+'</td><td>'+escapeHtml(a.registerName||'—')+'</td><td>'+start.toLocaleTimeString('es-AR',{hour:'2-digit',minute:'2-digit'})+'</td><td>'+(end?end.toLocaleTimeString('es-AR',{hour:'2-digit',minute:'2-digit'}):'<b>En turno</b>')+'</td><td>'+(minutes===null?'—':Math.floor(minutes/60)+' h '+String(minutes%60).padStart(2,'0')+' min')+'</td><td>'+(lateMin>0?'<span class="late-badge">TARDE +'+lateMin+' min</span>':'<span class="ok-badge">A tiempo</span>')+'</td></tr>';}).join('')+'</tbody></table></div>':'<p class="empty">No hay turnos registrados para esta fecha.</p>';}catch(error){$('attendanceTable').textContent=error.message;}};
     $('attendanceDate').addEventListener('change',load);load();
   } else if(adminTab==='productos') {
-    $('adminContent').innerHTML = '<div class="panel"><div class="heading"><h2>Catálogo y precios</h2><button class="primary" data-new>+ Producto</button></div>'+
+    $('adminContent').innerHTML = '<div class="panel"><div class="heading"><h2>Catálogo y precios</h2><div class="actions"><button type="button" id="toggleKaggleSearch">📦 Buscar en base Kaggle (60.494)</button><button class="primary" data-new>+ Producto</button></div></div>'+
+      '<section id="kaggleSearchBox" class="kaggle-box" hidden><p class="muted">Buscá por nombre, marca o código de barras en la base argentina de Precios Claros (Kaggle) y cargalo con un toque.</p><div class="toolbar"><input id="kaggleQuery" placeholder="Ej: coca cola, yerba playadito, 7790895…"></div><div id="kaggleResults" class="kaggle-results"></div></section>'+
       '<form id="bulkForm" class="toolbar"><label>Producto<select id="bulkProduct" required><option value="">Elegir producto…</option>'+
       bulkProducts.map((name,i)=>'<option value="'+i+'">'+escapeHtml(name)+'</option>').join('')+
       '</select></label><label>Presentación<select id="bulkType"><option value="granel">A granel</option><option value="fabrica">Envasado de fábrica</option></select></label><button type="submit">Cargar presentación</button></form>'+
       '<div class="toolbar"><input id="adminSearch" placeholder="Buscar producto o código…" value="'+escapeHtml(query)+'"><select id="adminCategory" aria-label="Filtrar por rubro"><option value="">Todos los rubros</option>'+allCategories().map(c=>'<option value="'+escapeHtml(c)+'" '+(adminCategory===c?'selected':'')+'>'+escapeHtml(c)+'</option>').join('')+'</select></div><div class="table-wrap" id="adminProducts"></div></div>';
+    $('toggleKaggleSearch')?.addEventListener('click',()=>{
+      const box=$('kaggleSearchBox');
+      box.hidden=!box.hidden;
+      if(!box.hidden) $('kaggleQuery')?.focus();
+    });
+    let kaggleTimer=null;
+    $('kaggleQuery')?.addEventListener('input',e=>{
+      clearTimeout(kaggleTimer);
+      const q=e.target.value.trim();
+      if(q.length<2){$('kaggleResults').innerHTML='';return;}
+      kaggleTimer=setTimeout(async()=>{
+        try{
+          const list=await api('kaggle/search?q='+encodeURIComponent(q));
+          $('kaggleResults').innerHTML=list.length?list.map((k,idx)=>'<div class="cart-quick-item"><div><b>'+escapeHtml(k.name)+'</b><small>'+(k.brand?'<b>'+escapeHtml(k.brand)+'</b> · ':'')+escapeHtml(k.size)+' · '+escapeHtml(k.category)+' · EAN '+escapeHtml(k.barcode)+'</small></div><button type="button" class="primary" data-kaggle-pick="'+idx+'">+ Cargar</button></div>').join(''):'<p class="muted">Sin coincidencias en Kaggle.</p>';
+          window._kaggleHits=list;
+        }catch(err){$('kaggleResults').textContent=err.message;}
+      },220);
+    });
+    $('kaggleResults')?.addEventListener('click',e=>{
+      const btn=e.target.closest('[data-kaggle-pick]'); if(!btn)return;
+      const item=window._kaggleHits?.[Number(btn.dataset.kagglePick)];
+      if(item) openEditorWithPrefill(item);
+    });
     $('bulkForm').addEventListener('submit',e=>{
       e.preventDefault(); const index=$('bulkProduct').value;
       if(index!==''&&bulkProducts[Number(index)])editProduct(undefined,bulkProducts[Number(index)],$('bulkType').value);
@@ -851,7 +875,14 @@ function addCode(code) {
     return;
   }
   const p=products.find(p=>p.barcode===value||p.id===value);
-  if(p) addProduct(p.id); else toast('Código sin asociar. Cargalo en Administrador → Productos.');
+  if(p){ addProduct(p.id); return; }
+  if(/^\d{8,14}$/.test(value)){
+    api('kaggle/lookup?code='+encodeURIComponent(value))
+      .then(hit=>toast('Encontrado en Kaggle: '+hit.name+(hit.brand?' ('+hit.brand+')':'')+'. Cargalo en Dueño → Productos.'))
+      .catch(()=>toast('Código sin asociar. Cargalo en Administrador → Productos.'));
+    return;
+  }
+  toast('Código sin asociar. Cargalo en Administrador → Productos.');
 }
 function cartLines() {
   const cart=carts[mode]; let total=0;
@@ -896,6 +927,22 @@ async function checkout() {
     toast('Venta registrada · '+money(sale.total));
   } catch(e) {toast(e.message);} finally {busy=false; if(mode===current) cartLines();}
 }
+function openEditorWithPrefill(prefill) {
+  const existing=products.find(x=>x.barcode&&x.barcode===prefill.barcode);
+  if(existing){editProduct(existing.id);toast('Este código ya está en tu catálogo.');return;}
+  editProduct();
+  const form=$('productForm');
+  form.elements.name.value=prefill.name||'';
+  form.elements.brand.value=prefill.brand||'';
+  form.elements.size.value=prefill.size||'';
+  form.elements.barcode.value=prefill.barcode||'';
+  const catSelect=form.elements.category;
+  if(prefill.category&&[...catSelect.options].some(o=>o.value===prefill.category)) catSelect.value=prefill.category;
+  form.elements.presentationType.value='fabrica';
+  $('productPhotoPreview').src=prefill.photo||defaultPhotoFor(prefill);
+  $('editorTitle').textContent='Cargar producto desde Kaggle';
+  form.elements.price.focus();
+}
 function editProduct(id, bulkName, type='granel') {
   const p=products.find(x=>x.id===id)||(bulkName?
     {name:bulkName+(type==='granel'?' a granel':' envasado de fábrica'),brand:'',size:'',price:'',stock:'',category:type==='granel'?'A granel':'Almacén',barcode:'',presentationType:type,photo:''}:
@@ -913,6 +960,21 @@ function editProduct(id, bulkName, type='granel') {
 $('productForm').elements.category.addEventListener('change',()=>{
   const form=$('productForm');
   if(!form.elements.photo.value) $('productPhotoPreview').src=defaultPhotoFor({category:form.elements.category.value,name:form.elements.name.value});
+});
+$('productForm').elements.barcode.addEventListener('change',async e=>{
+  const code=e.target.value.trim();
+  const form=$('productForm');
+  if(!/^\d{8,14}$/.test(code)||form.elements.id.value||form.elements.name.value.trim())return;
+  try{
+    const hit=await api('kaggle/lookup?code='+encodeURIComponent(code));
+    form.elements.name.value=hit.name||'';
+    form.elements.brand.value=hit.brand||'';
+    form.elements.size.value=hit.size||'';
+    if(hit.category&&[...form.elements.category.options].some(o=>o.value===hit.category)) form.elements.category.value=hit.category;
+    form.elements.presentationType.value='fabrica';
+    $('productPhotoPreview').src=hit.photo||defaultPhotoFor(hit);
+    toast('Autocompletado desde Kaggle: '+hit.name);
+  }catch{}
 });
 function handleProductPhotoFile(file) {
   if(!file)return;
@@ -1193,8 +1255,11 @@ function previewCameraProduct(product) {
 function acceptCameraCode(value) {
   const target=cameraTarget;
   $('cameraDialog').close();
-  if(target==='editor') $('productForm').elements.barcode.value=value;
-  else addCode(value);
+  if(target==='editor'){
+    const inp=$('productForm').elements.barcode;
+    inp.value=value;
+    inp.dispatchEvent(new Event('change'));
+  } else addCode(value);
 }
 async function populateCameraList() {
   const select=$('cameraSelect');

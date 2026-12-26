@@ -2,7 +2,7 @@
   "version": 2,
   "functions": {
     "api/index.js": {
-      "includeFiles": "catalog.js"
+      "includeFiles": "{catalog.js,kaggle-catalog.json}"
     }
   },
   "rewrites": [

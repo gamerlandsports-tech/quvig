@@ -372,6 +372,8 @@ html[data-zoom="3x"] .customer-carousel>.customer-product{flex:0 0 85%}
 .camera-photo-match button{padding:6px 10px;font-size:12px}
 .camera-file-btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:10px 14px;border:1.5px solid #8daaa3;border-radius:10px;background:#fff;color:var(--ink);font-size:13px;font-weight:700;cursor:pointer;flex:1}
 .camera-file-btn:hover{background:#e7f2ef;border-color:var(--teal)}
+.kaggle-box{margin:12px 0;padding:12px;border:1.5px solid #b5d2ca;border-radius:12px;background:#f3f9f7}
+.kaggle-results{display:grid;gap:6px;max-height:260px;overflow-y:auto}
 @media print{
  body>*:not(#creditQrDialog){display:none!important}
  #creditQrDialog{border:0;box-shadow:none;width:100%;max-width:none}

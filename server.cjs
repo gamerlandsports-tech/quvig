@@ -5,6 +5,21 @@ const os = require('node:os');
 const { randomUUID, randomBytes, scryptSync, timingSafeEqual, createHash } = require('node:crypto');
 
 const root = __dirname;
+let kaggleCache = null;
+function getKaggle() {
+  if (kaggleCache) return kaggleCache;
+  const file = path.join(root, 'kaggle-catalog.json');
+  if (!fs.existsSync(file)) { kaggleCache = { list: [], byCode: new Map() }; return kaggleCache; }
+  const raw = JSON.parse(fs.readFileSync(file, 'utf8'));
+  const byCode = new Map();
+  const list = raw.map(([barcode, name, brand, size, category]) => {
+    const item = { barcode, name, brand, size, category };
+    byCode.set(barcode, item);
+    return item;
+  });
+  kaggleCache = { list, byCode };
+  return kaggleCache;
+}
 const isVercel = Boolean(process.env.VERCEL);
 const supabaseUrl = (process.env.SUPABASE_URL || '').trim();
 const supabaseAnonKey = (process.env.SUPABASE_ANON_KEY || '').trim();
@@ -312,6 +327,25 @@ const handleRequest=async (req, res) => {
       return send(res,200,data.shifts.filter(s=>s.cashierId&&s.startedAt.slice(0,10)===date).map(s=>({cashierId:s.cashierId,name:s.operator,username:s.cashierUsername,startedAt:s.startedAt,endedAt:s.endedAt||null,registerName:s.registerName,shiftId:s.id})).sort((a,b)=>a.startedAt.localeCompare(b.startedAt)));
     }
     if (route === '/api/products' && req.method === 'GET') return send(res, 200, (await read()).products);
+    if (route === '/api/kaggle/lookup' && req.method === 'GET') {
+      const code = String(url.searchParams.get('code') || '').trim();
+      const hit = getKaggle().byCode.get(code);
+      if (!hit) return send(res, 404, { error: 'Código no encontrado en la base Kaggle.' });
+      return send(res, 200, { ...hit, photo: defaultPhotoFor(hit) });
+    }
+    if (route === '/api/kaggle/search' && req.method === 'GET') {
+      const q = String(url.searchParams.get('q') || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
+      if (q.length < 2) return send(res, 200, []);
+      const terms = q.split(/\s+/).filter(Boolean);
+      const { list } = getKaggle();
+      const hits = [];
+      for (let i = 0; i < list.length && hits.length < 25; i++) {
+        const item = list[i];
+        const hay = (item.name + ' ' + item.brand + ' ' + item.size + ' ' + item.barcode).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+        if (terms.every(t => hay.includes(t))) hits.push({ ...item, photo: defaultPhotoFor(item) });
+      }
+      return send(res, 200, hits);
+    }
     if (route === '/api/credit' && req.method === 'GET') return send(res, 200, enrichCredit(await read()));
     if (route === '/api/credit/customers' && req.method === 'POST') {
       const body=await bodyOf(req), data=await read();
