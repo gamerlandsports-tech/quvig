@@ -857,8 +857,36 @@ function findCreditCustomerByCode(code) {
   if(!dniMatch)return null;
   return creditState.customers.find(c=>c.dni===dniMatch[1])||null;
 }
-function addCode(code) {
+let scanAudioCtx = null;
+function unlockScanBeep() {
+  try {
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) return;
+    if (!scanAudioCtx) scanAudioCtx = new AudioCtx();
+    if (scanAudioCtx.state === 'suspended') scanAudioCtx.resume().catch(() => {});
+  } catch {}
+}
+function playScanBeep() {
+  try {
+    unlockScanBeep();
+    if (!scanAudioCtx) return;
+    const now = scanAudioCtx.currentTime;
+    const osc = scanAudioCtx.createOscillator();
+    const gain = scanAudioCtx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(1760, now);
+    gain.gain.setValueAtTime(0.001, now);
+    gain.gain.exponentialRampToValueAtTime(0.22, now + 0.01);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.13);
+    osc.connect(gain);
+    gain.connect(scanAudioCtx.destination);
+    osc.start(now);
+    osc.stop(now + 0.14);
+  } catch {}
+}
+function addCode(code, fromCamera=false) {
   const value=String(code||'').trim(); if(!value) return;
+  if(!fromCamera) playScanBeep();
   const creditCust=findCreditCustomerByCode(value);
   if(creditCust){
     payment='Fiado'; selectedCreditCustomerId=creditCust.id;
@@ -1487,7 +1515,7 @@ function acceptCameraCode(value) {
     const inp=$('productForm').elements.barcode;
     inp.value=value;
     inp.dispatchEvent(new Event('change'));
-  } else addCode(value);
+  } else addCode(value, true);
 }
 async function populateCameraList() {
   const select=$('cameraSelect');
@@ -1516,6 +1544,7 @@ async function openCameraStream() {
   }
 }
 async function startCamera(target) {
+  unlockScanBeep();
   stopCamera();
   cameraTarget=target; cameraProductId=null; cameraTorchOn=false; updateTorchButton(false);
   $('cameraPreview').hidden=true;
@@ -1556,10 +1585,11 @@ async function startCamera(target) {
       const now=Date.now();
       if(!code||(code===lastCode&&now-lastCodeAt<1800))return;
       lastCode=code; lastCodeAt=now;
+      playScanBeep();
       navigator.vibrate?.(50);
       if(target==='editor'){acceptCameraCode(code);return;}
       const creditCust=findCreditCustomerByCode(code);
-      if(creditCust&&saleModes.includes(mode)){$('cameraDialog').close();addCode(code);return;}
+      if(creditCust&&saleModes.includes(mode)){$('cameraDialog').close();addCode(code,true);return;}
       const product=products.find(p=>String(p.barcode||'').trim()===code||String(p.id)===code);
       if(product){previewCameraProduct(product);return;}
       if(/^\d{8,14}$/.test(code)){
